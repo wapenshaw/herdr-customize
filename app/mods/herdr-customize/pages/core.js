@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState } from "gpui-base";
 import * as herdr from "herdr";
-import { page, value, platform, reason, REPO } from "../lib.js";
+import { page, value, platform, reason, REPO, wsl } from "../lib.js";
 
 const { theme } = herdr;
 
@@ -20,6 +20,67 @@ function parseArgs(text) {
 }
 
 const FRESH_COMMAND = "hc server restart --fresh";
+
+// In WSL mode (app 0.1.19) the core, its files and hc live in the distro, out of
+// the Windows program's reach: the screen goes through the app's exec("hc"),
+// which runs the app's own core, and the program only reads and edits the text.
+const REMOTE = ".config/herdr-core/config.toml";
+const MAC_MARKER = "/System/Library/CoreServices/SystemVersion.plist";
+const PROBE = String.raw`set -e; readlink "/proc/$1/exe"; tr '\0' '\n' < "/proc/$1/environ" | grep -E '^(HOME|XDG_CONFIG_HOME)=' || true`;
+const READ = String.raw`[ -e "$1" ] || exit 3; cat -- "$1"`;
+// Keeps the day's first copy of $1 as $1.$2, private like the program's own backups.
+const BACKUP = String.raw`set -eu; b="$1.$2"
+if [ -L "$b" ] || { [ -e "$b" ] && [ ! -f "$b" ]; }; then echo "$b is not a regular file" >&2; exit 1; fi
+[ ! -e "$b" ] || exit 0
+t=$(mktemp "$b.XXXXXX"); trap 'rm -f -- "$t"' EXIT
+cat -- "$1" > "$t"; mv -f -- "$t" "$b"`;
+// Another machine's file: replaced only if it still holds what was read ($3; $4 is
+// 0 when there was none), through a private staging file given its mode and group.
+const REMOTE_WRITE = String.raw`set -eu; f=$1 new=$2 expected=$3
+stale() { echo "$f changed since Customize read it; open the page again before saving." >&2; exit 1; }
+same() { printf '%s' "$expected" | cmp -s -- "$1" -; }
+if [ "$4" = 0 ]; then
+  if [ -e "$f" ] || [ -L "$f" ]; then stale; fi
+  mkdir -p -- "$(dirname -- "$f")"; (set -C; printf '%s' "$new" > "$f"); exit 0
+fi
+[ -e "$f" ] && same "$f" || stale
+t=$(readlink -f -- "$f")
+[ -O "$t" ] || { echo "$t belongs to another user, which Customize can't keep" >&2; exit 1; }
+sh -c "$6" sh "$f" "$5"
+tmp=$(mktemp "$(dirname -- "$t")/.herdr-customize.XXXXXX"); trap 'rm -f -- "$tmp"' EXIT
+printf '%s' "$new" > "$tmp"
+if stat -c %a -- "$t" >/dev/null 2>&1; then mode=$(stat -c %a -- "$t") group=$(stat -c %g -- "$t"); else mode=$(stat -f %Lp -- "$t") group=$(stat -f %g -- "$t"); fi
+chmod "$mode" "$tmp"; [ "$(id -g)" = "$group" ] || chgrp "$group" "$tmp"
+same "$t" || stale
+mv -f -- "$tmp" "$t"`;
+
+// hc's JSON answer; hc prints an error's JSON on stderr.
+async function hcJson(args, timeout) {
+  const r = await herdr.exec("hc", [...args, "--json"], { timeout });
+  try { return JSON.parse(r.code === 0 ? r.stdout : r.stderr); } catch { throw new Error(r.stderr.trim() || `hc ${args[0]} exited with ${r.code}`); }
+}
+
+// A file's exact text in the distro, or on machine; null when there is none.
+async function shRead(path, machine) {
+  const r = await herdr.exec("sh", ["-c", READ, "sh", path], { timeout: 30000, ...machine ? { on: machine } : {} });
+  if (r.code === 3) return null;
+  if (r.code !== 0) throw new Error(`${machine ?? "WSL"}: ${r.stderr.trim() || `could not read ${path}`}`);
+  return r.stdout;
+}
+
+// The running core's binary, which may be named herdr-core, and the settings file
+// its own environment points it to. A binary replaced since it started reads "(deleted)".
+async function guestCore() {
+  const status = await hcJson(["server", "status"], 10000);
+  if (status.error || !Number.isInteger(status.pid)) throw new Error(status.error?.message ?? "The core in WSL did not report its process");
+  const r = await herdr.exec("sh", ["-c", PROBE, "sh", String(status.pid)], { timeout: 10000 });
+  if (r.code !== 0) throw new Error(r.stderr.trim() || "Could not read the core's environment in WSL");
+  const [exe, ...lines] = r.stdout.split("\n");
+  const env = Object.fromEntries(lines.filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  const base = env.XDG_CONFIG_HOME || (env.HOME && `${env.HOME}/.config`);
+  if (!base) throw new Error("The core in WSL has neither HOME nor XDG_CONFIG_HOME, so its settings file is unknown");
+  return { exe: exe.endsWith(" (deleted)") ? null : exe, path: `${base}/herdr-core/config.toml` };
+}
 
 // Whether version a is before version b, both dotted numbers like 0.1.18.
 function older(a, b) {
@@ -76,7 +137,7 @@ export default function create(app) {
 
   pickMachine(name, cx) {
     if (name === this.machine) return;
-    this.task(cx, `Reading ${name ?? "this computer"}'s settings`, name ? ["core", "--machine", name] : ["core"], (data, cx) => {
+    this.task(cx, `Reading ${name ?? "this computer"}'s settings`, wsl() ? () => this.guestView(name) : name ? ["core", "--machine", name] : ["core"], (data, cx) => {
       this.machine = name;
       this.core = data;
       this.pickCore(this.coreSel, cx);
@@ -89,7 +150,7 @@ export default function create(app) {
     if (!s) return;
     const text = this.coreText();
     if (!text) { if (s.value) this.resetCore(cx); return; }
-    this.task(cx, `Saving ${s.title.toLowerCase()}`, this.on(["core-set", "--key", s.key, "--value", text]), (data, cx) => {
+    this.task(cx, `Saving ${s.title.toLowerCase()}`, wsl() ? () => this.guestSet(s.key, text) : this.on(["core-set", "--key", s.key, "--value", text]), (data, cx) => {
       this.core = data;
       this.notice = s.key === "restore_screen" ? "Restore screen saved; it applies at the next recovery." : `${s.title} saved; the core uses it the next time it needs it.`;
       this.pickCore(s.key, cx);
@@ -98,11 +159,55 @@ export default function create(app) {
 
   resetCore(cx) {
     const s = this.coreSetting();
-    this.task(cx, `Resetting ${s.title.toLowerCase()}`, this.on(["core-set", "--key", s.key, "--default"]), (data, cx) => {
+    this.task(cx, `Resetting ${s.title.toLowerCase()}`, wsl() ? () => this.guestSet(s.key, null) : this.on(["core-set", "--key", s.key, "--default"]), (data, cx) => {
       this.core = data;
       this.notice = `${s.title} is back to the default.`;
       this.pickCore(s.key, cx);
     });
+  }
+
+  // The distro's settings, or machine's as its hc reaches them, checked by the program.
+  async guestView(machine) {
+    this.guest = await guestCore();
+    const args = ["core-guest", "--path", this.guest.path, ...machine ? ["--machine", machine] : [], ...this.guest.exe ? ["--hc", this.guest.exe] : []];
+    try {
+      const text = machine ? await shRead(REMOTE, machine) : await herdr.readTextFile(this.guest.path);
+      if (text !== null) args.push("--text", text);
+    } catch (e) { args.push("--read-error", reason(e)); }
+    const shells = await shRead("/etc/shells", machine).catch(() => null);
+    if (shells) args.push("--shells", shells);
+    if (machine && await shRead(MAC_MARKER, machine).catch(() => null) !== null) args.push("--mac");
+    const listed = await hcJson(["machine", "ls"], 10000).catch(() => null);
+    if (listed && !listed.error) args.push("--machines", JSON.stringify(listed));
+    return this.call(args);
+  }
+
+  // The program edits the text; the write runs where the file is and refuses a file
+  // that changed since it was read. In the distro the app's own writer keeps its
+  // permissions and owner. text null: the default.
+  async guestSet(key, text) {
+    const machine = this.machine;
+    this.guest = await guestCore();
+    const path = machine ? REMOTE : this.guest.path;
+    const old = machine ? await shRead(path, machine) : await herdr.readTextFile(path);
+    const edited = await this.call(["core-guest-apply", "--path", this.guest.path, ...machine ? ["--machine", machine] : [],
+      ...old === null ? [] : ["--text", old], "--key", key, ...text === null ? ["--default"] : ["--value", text]]);
+    const run = async (script, args, on) => {
+      const r = await herdr.exec("sh", ["-c", script, "sh", ...args], { timeout: 30000, ...on ? { on } : {} });
+      if (r.code !== 0) throw new Error(r.stderr.trim() || `Could not write ${path}`);
+    };
+    if (machine) await run(REMOTE_WRITE, [path, edited.text, old ?? "", old === null ? "0" : "1", edited.backup, BACKUP], machine);
+    else {
+      if (old !== null) await run(BACKUP, [path, edited.backup]);
+      await herdr.writeTextFile(path, edited.text, old);
+    }
+    return this.guestView(machine);
+  }
+
+  async guestUpdate(machine) {
+    const reply = await hcJson(["machine", "update", machine], 300000);
+    if (reply.error) throw new Error(reply.error.message ?? "hc machine update failed");
+    return this.guestView(machine);
   }
 
   updatesCard() {
@@ -137,7 +242,7 @@ export default function create(app) {
         el.child(this.button("update-app", "Restart into update", () => herdr.run("app.update"))))
       .children(machines.filter(m => older(m.version, updates.core.version)).map(m =>
         this.button(`update-${m.name}`, `Update ${m.name}`, (_e, cx) =>
-          this.task(cx, `Updating ${m.name}'s core`, ["core-update-machine", "--machine", m.name], (data, cx) => {
+          this.task(cx, `Updating ${m.name}'s core`, wsl() ? () => this.guestUpdate(m.name) : ["core-update-machine", "--machine", m.name], (data, cx) => {
             this.machine = m.name;
             this.core = data;
             this.notice = `${m.name} runs core ${updates.core.version} now; its terminals kept running.`;
@@ -176,10 +281,12 @@ export default function create(app) {
       // PowerShell is the core's default on Windows, with a hook that follows the
       // shell's folder, so picking it empties the inputs rather than naming it.
       const pickShell = argv => (_e, cx) => { this.coreInput.set_value(argv[0] ?? ""); this.shellArgs.set_value(formatArgs(argv.slice(1))); cx.notify(); };
-      const powershell = platform() === "windows" && !this.machine ? [this.chip("shell-default", "PowerShell (default)", !this.coreText(), pickShell([]))] : [];
+      // In WSL mode this computer's core runs a Linux shell, with no PowerShell hook.
+      const windowsHere = platform() === "windows" && !this.machine && !wsl();
+      const powershell = windowsHere ? [this.chip("shell-default", "PowerShell (default)", !this.coreText(), pickShell([]))] : [];
       const program = value(this.coreInput).toLowerCase();
       // Without the core's -Command hook, cd in the shell never reaches programs it starts.
-      const hookLost = platform() === "windows" && !this.machine && /(^|[\\/])(pwsh|powershell)(\.exe)?$/.test(program) && !parseArgs(value(this.shellArgs)).some(a => /^-c(ommand)?$/i.test(a));
+      const hookLost = windowsHere && /(^|[\\/])(pwsh|powershell)(\.exe)?$/.test(program) && !parseArgs(value(this.shellArgs)).some(a => /^-c(ommand)?$/i.test(a));
       detail.child(h_flex().gap(6).flex_wrap().children([...powershell, ...this.core.shells.map((sh, i) =>
         this.chip(`shell-${i}`, sh.name, this.coreText() === JSON.stringify(sh.argv), pickShell(sh.argv)))]))
         .child(v_flex().gap(5).child(this.label("Program"))
@@ -193,11 +300,17 @@ export default function create(app) {
       detail.child(v_flex().gap(5).child(this.input(this.coreInput)).child(hint(s.hint)).child(hint(`Default: ${s.default}`)));
     }
     const updates = this.updatesCard();
+    // In WSL mode the Windows hc would restart a core the app doesn't use: name the
+    // distro's own binary, or offer nothing when it was replaced since it started.
+    const guestExe = wsl() ? this.guest?.exe : null;
+    const fresh = !wsl() ? FRESH_COMMAND : guestExe && `${/^[\w@%+=:,./-]+$/.test(guestExe) ? guestExe : `'${guestExe.replaceAll("'", "'\\''")}'`} server restart --fresh`;
     return v_flex().flex_1().min_h(0).gap(10)
       .when(Boolean(updates), el => el.child(updates))
-      .child(h_flex().gap(8).items_center()
-        .child(div().flex_1().text_size(11.5).text_color(t.muted).child("To make new terminals take your shell's environment without ending programs, run hc server restart --fresh from a terminal outside Herdr."))
-        .child(this.button("copy-fresh", "Copy", (_e, cx) => { cx.write_to_clipboard(FRESH_COMMAND); this.notice = "Copied the restart command."; cx.notify(); })))
+      .when(Boolean(fresh), el => el.child(h_flex().gap(8).items_center()
+        .child(div().flex_1().text_size(11.5).text_color(t.muted).child(wsl()
+          ? `To make new terminals take your shell's environment without ending programs, run ${fresh} in a ${wsl()} terminal outside Herdr.`
+          : "To make new terminals take your shell's environment without ending programs, run hc server restart --fresh from a terminal outside Herdr."))
+        .child(this.button("copy-fresh", "Copy", (_e, cx) => { cx.write_to_clipboard(fresh); this.notice = "Copied the restart command."; cx.notify(); }))))
       // A failed hc machine ls lists nothing; the picker stays while a machine is
       // picked, so the way back to this computer never disappears.
       .when(this.core.machines.length > 0 || Boolean(this.machine), el => el.child(h_flex().gap(6).flex_wrap().items_center()
@@ -214,7 +327,7 @@ export default function create(app) {
       v_flex().id("core-settings").flex_1().min_h(0).overflow_y_scrollbar().gap(4).children(rows),
       div().text_size(11).text_color(t.dim).child(this.machine
         ? `Saved to ${this.core.path} through hc. That machine's core reads it each time it needs a setting.`
-        : `Saved to ${this.core.path}. The core reads it each time it needs a setting; screen restoration applies at the next recovery.`),
+        : `Saved to ${this.core.path}${wsl() ? ` in WSL (${wsl()})` : ""}. The core reads it each time it needs a setting; screen restoration applies at the next recovery.`),
     ], detail
       .when(Boolean(this.core.error), el => el.child(div().text_size(11.5).text_color(t.blocked).child(this.core.error)))
       .when(!this.coreText() && Boolean(s.value), el => el.child(hint(`Save puts ${s.title.toLowerCase()} back to the default (${s.default}).`)))
@@ -238,7 +351,7 @@ export default function create(app) {
     });
   }
   focus() { if (this.core && this.coreSel !== "notes" && this.coreSel !== "restore_screen") this.coreInput.focus(); else this.handle.focus(); }
-  show(cx) { if (!this.core) this.load(cx, ["core"], (data, cx) => { this.core = data; this.pickCore(this.coreSel, cx); }); }
+  show(cx) { if (!this.core) this.load(cx, wsl() ? () => this.guestView(null) : ["core"], (data, cx) => { this.core = data; this.pickCore(this.coreSel, cx); }); }
   render() { return this.corePage(); }
   }
   return page(app, new Page());

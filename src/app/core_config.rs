@@ -150,8 +150,8 @@ fn read_text(machine: Option<&str>) -> Result<Option<String>> {
     remote_read(machine, REMOTE_PATH)
 }
 
-fn parse_doc(text: Option<&str>, machine: Option<&str>) -> Result<DocumentMut> {
-    text.map_or_else(|| Ok(DocumentMut::new()), |t| t.parse().with_context(|| format!("{} is not valid TOML, so the core uses its defaults", shown_path(machine))))
+fn parse_doc(text: Option<&str>, shown: &str) -> Result<DocumentMut> {
+    text.map_or_else(|| Ok(DocumentMut::new()), |t| t.parse().with_context(|| format!("{shown} is not valid TOML, so the core uses its defaults")))
 }
 
 /// A value as the screen shows and sends it: a shell as its JSON list.
@@ -164,16 +164,21 @@ fn text(item: &Item) -> Option<String> {
     })
 }
 
-/// Every setting of machine (this computer when None) with its value, the
-/// shells found there, the machines hc reaches, and why the file cannot be
-/// read, if it cannot.
-pub fn describe(machine: Option<&str>) -> Value {
-    let (doc, error) = match read_text(machine).and_then(|text| parse_doc(text.as_deref(), machine)) {
+/// Every setting with its value in the file's contents, why the file cannot
+/// be read, if it cannot, the shells to offer and the machines hc reaches.
+fn view(contents: Result<Option<String>>, shown: &str, machine: Option<&str>, shells: Vec<(String, Vec<String>)>, machines: &[Value]) -> Value {
+    let (doc, error) = match contents.and_then(|c| parse_doc(c.as_deref(), shown)) {
         Ok(doc) => (doc, None),
         Err(e) => (DocumentMut::new(), Some(format!("{e:#}"))),
     };
     let settings: Vec<Value> =
         SETTINGS.iter().map(|s| json!({ "key": s.key, "title": s.title, "about": s.about, "hint": s.hint, "default": s.default, "value": doc.get(s.key).and_then(text) })).collect();
+    let shells: Vec<Value> = shells.into_iter().map(|(name, argv)| json!({ "name": name, "argv": argv })).collect();
+    json!({ "path": shown, "machine": machine, "machines": machines, "error": error, "settings": settings, "shells": shells })
+}
+
+/// The settings of machine (this computer when None), read here.
+pub fn describe(machine: Option<&str>) -> Value {
     let shells = match machine {
         None => shells(),
         Some(m) => {
@@ -181,8 +186,19 @@ pub fn describe(machine: Option<&str>) -> Value {
             listed_shells(&listed, remote_read(m, MAC_MARKER).is_ok_and(|t| t.is_some()), |_| true)
         }
     };
-    let shells: Vec<Value> = shells.into_iter().map(|(name, argv)| json!({ "name": name, "argv": argv })).collect();
-    json!({ "path": shown_path(machine), "machine": machine, "machines": machines(), "error": error, "settings": settings, "shells": shells })
+    view(read_text(machine), &shown_path(machine), machine, shells, &machines())
+}
+
+/// Where the file at path in a WSL distro, or machine's, is, as shown.
+fn guest_shown(path: &str, machine: Option<&str>) -> String {
+    machine.map_or_else(|| path.to_string(), |m| shown_path(Some(m)))
+}
+
+/// The settings of a core in a WSL distro, or of machine as its hc reaches
+/// it. Only the app reaches either, so the screen reads the file, the shells
+/// listed, `hc machine ls` and the core's own binary there and hands them over.
+pub fn describe_guest(contents: Result<Option<String>>, path: &str, machine: Option<&str>, listed: &str, mac: bool, machines: &Value, hc: Option<&str>) -> Value {
+    view(contents, &guest_shown(path, machine), machine, listed_shells(listed, mac, |_| true), &machine_list(machines, hc))
 }
 
 /// Checks text as the core would read it, and returns it as TOML.
@@ -230,25 +246,37 @@ fn parse(s: &Setting, text: &str) -> Result<Item> {
     })
 }
 
-/// Sets key to text, or back to the core's default when text is None, on
-/// this computer or on machine.
-pub fn set(machine: Option<&str>, key: &str, text: Option<&str>) -> Result<()> {
+/// old with key set to text, or back to the core's default when text is
+/// None; shown names the file in errors.
+pub fn apply(old: Option<&str>, shown: &str, key: &str, text: Option<&str>) -> Result<String> {
     let s = SETTINGS.iter().find(|s| s.key == key).with_context(|| format!("no core setting {key:?}"))?;
     let item = text.map(|t| parse(s, t)).transpose()?;
-    let old = read_text(machine)?;
-    let mut doc = parse_doc(old.as_deref(), machine)?;
+    let mut doc = parse_doc(old, shown)?;
     match item {
         Some(item) => doc[key] = item,
         None => {
             doc.remove(key);
         }
     }
+    Ok(doc.to_string())
+}
+
+/// apply for a WSL distro's file at path, or machine's.
+pub fn apply_guest(old: Option<&str>, path: &str, machine: Option<&str>, key: &str, text: Option<&str>) -> Result<String> {
+    apply(old, &guest_shown(path, machine), key, text)
+}
+
+/// Sets key to text, or back to the core's default when text is None, on
+/// this computer or on machine.
+pub fn set(machine: Option<&str>, key: &str, text: Option<&str>) -> Result<()> {
+    let old = read_text(machine)?;
+    let new = apply(old.as_deref(), &shown_path(machine), key, text)?;
     let Some(machine) = machine else {
         let path = path();
         std::fs::create_dir_all(path.parent().context("config path")?)?;
-        return fsutil::write_backed_up(&path, doc.to_string().as_bytes(), 0o644);
+        return fsutil::write_backed_up(&path, new.as_bytes(), 0o644);
     };
-    remote_write(machine, old.as_deref(), &doc.to_string())
+    remote_write(machine, old.as_deref(), &new)
 }
 
 /// Shells to offer, by name, as the argv the core would start. PowerShell is
@@ -349,8 +377,12 @@ fn remote_write(machine: &str, old: Option<&str>, text: &str) -> Result<()> {
 /// The machines hc reaches and the core each runs; none when hc cannot say.
 fn machines() -> Vec<Value> {
     let reply = hc_ok(&["machine", "ls"], None, Duration::from_secs(10)).unwrap_or_default();
-    let hc = super::core_bin().map(|b| b.to_string_lossy().into_owned());
-    reply["machines"].as_array().into_iter().flatten().map(|m| machine(m, hc.as_deref())).collect()
+    machine_list(&reply, super::core_bin().map(|b| b.to_string_lossy().into_owned()).as_deref())
+}
+
+/// The machines in an `hc machine ls --json` reply; hc logs in to one.
+fn machine_list(reply: &Value, hc: Option<&str>) -> Vec<Value> {
+    reply["machines"].as_array().into_iter().flatten().map(|m| machine(m, hc)).collect()
 }
 
 /// One machine as the Core page shows it. One that needs a password or code
@@ -469,5 +501,51 @@ mod tests {
             assert!(machine(&ls(state), Some("/bin/hc")).get("login").is_none(), "{state}");
         }
         assert!(machine(&ls("needs_login"), None).get("login").is_none());
+    }
+
+    /// A shell script the Core page runs in WSL mode.
+    #[cfg(unix)]
+    fn page_script(name: &str) -> &'static str {
+        const PAGE: &str = include_str!("../../app/mods/herdr-customize/pages/core.js");
+        let start = format!("const {name} = String.raw`");
+        let from = PAGE.find(&start).unwrap_or_else(|| panic!("no {name} in core.js")) + start.len();
+        PAGE[from..].split_once("`;").unwrap().0
+    }
+
+    // Saving another machine's file keeps its mode, a link a link and the
+    // backup private, and leaves a file that changed since it was read alone.
+    #[cfg(unix)]
+    #[test]
+    fn page_writes_keep_the_file_and_refuse_stale_text() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let _guard = crate::testenv::isolated();
+        let dir = PathBuf::from(std::env::var_os("HOME").unwrap()).join("page-writes");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (real, link) = (dir.join("real.toml"), dir.join("config.toml"));
+        std::fs::write(&real, "notes = true\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        symlink(&real, &link).unwrap();
+        // As the page runs it: sh -c script sh args...
+        let script = |text: &str, expected: &str, present: &str| {
+            let args = [link.to_str().unwrap(), text, expected, present, "bak-1", page_script("BACKUP")];
+            Command::new("sh").arg("-c").arg(page_script("REMOTE_WRITE")).arg("sh").args(args).output().unwrap()
+        };
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let stale = script("notes = false\n", "notes = maybe\n", "1");
+        assert!(!stale.status.success() && String::from_utf8_lossy(&stale.stderr).contains("changed"));
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "notes = true\n");
+        assert!(script("notes = false\n", "notes = true\n", "1").status.success());
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link stays a link");
+        assert_eq!((std::fs::read_to_string(&real).unwrap().as_str(), mode(&real)), ("notes = false\n", 0o600));
+        let bak = dir.join("config.toml.bak-1");
+        assert_eq!((std::fs::read_to_string(&bak).unwrap().as_str(), mode(&bak)), ("notes = true\n", 0o600));
+        assert!(script("history_mb = 9\n", "notes = false\n", "1").status.success());
+        assert_eq!(std::fs::read_to_string(&bak).unwrap(), "notes = true\n", "the day's first copy stays");
+        assert!(!script("x = 1\n", "", "0").status.success(), "a file that appeared since is not replaced");
+        std::fs::remove_file(&link).unwrap();
+        assert!(script("x = 1\n", "", "0").status.success());
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "x = 1\n");
+        assert!(std::fs::read_dir(&dir).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().starts_with(".herdr-customize.")), "no staging file is left");
     }
 }

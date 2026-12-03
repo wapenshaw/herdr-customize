@@ -13,6 +13,8 @@ export const commandOf = action => {
 };
 export const keyRowId = (section, key) => `k:${section}:${key}`;
 export const platform = () => herdr.window()?.platform;
+// The app runs the core, terminals and every exec in a WSL distro (app 0.1.19, Windows).
+export const wsl = () => platform() === "windows" ? herdr.settings?.()?.wsl ?? null : null;
 // Ctrl, Alt or Cmd held: the key is a shortcut, not Tab or list navigation.
 export const chord = m => m.control || m.alt || m.platform;
 // The forms the program reviews: owner/repo[/folder], or a GitHub link to either.
