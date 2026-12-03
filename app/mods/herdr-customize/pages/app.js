@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState } from "gpui-base";
-import { theme } from "herdr";
+import { theme, run, commands } from "herdr";
 import { page, value, platform } from "../lib.js";
 
 export default function create(app) {
@@ -54,7 +54,7 @@ export default function create(app) {
       const t = theme();
       if (!this.settings) return this.empty("Reading the app's settings…");
       const s = this.current();
-      const visible = this.settings.settings.filter(x => !x.macos_only || platform() === "macos");
+      const visible = this.settings.settings.filter(x => (!x.macos_only || platform() === "macos") && (!x.windows_only || platform() === "windows"));
       const groups = ["Look", "Terminal", "Input and clipboard", "Behavior"];
       const rows = groups.map(group => v_flex().gap(4).child(this.heading(group)).children(visible.filter(x => x.group === group).map(x =>
         h_flex().id(`app-${x.key}`).h(36).px(10).gap(10).items_center().rounded(6).cursor_pointer()
@@ -71,7 +71,11 @@ export default function create(app) {
       if (s.kind === "toggle") {
         detail.child(h_flex().gap(6).children(this.segment("app-toggle", [["true", "On"], ["false", "Off"]], draft || s.default, (v, cx) => { this.edit.set_value(v); cx.notify(); })));
       } else if (s.kind === "choice") {
-        detail.child(h_flex().gap(6).flex_wrap().children(s.choices.map(v => this.chip(`app-choice-${v}`, v, (draft || s.default) === v, (_e, cx) => { this.edit.set_value(v); cx.notify(); }))));
+        // A default that isn't one of the choices, like Windows for WSL, gets a chip that empties the draft.
+        const chips = s.choices.includes(s.default) ? [] : [this.chip("app-choice-default", s.default, !draft, (_e, cx) => { this.edit.set_value(""); cx.notify(); })];
+        chips.push(...s.choices.map(v => this.chip(`app-choice-${v}`, v, (draft || s.default) === v, (_e, cx) => { this.edit.set_value(v); cx.notify(); })));
+        detail.child(h_flex().gap(6).flex_wrap().children(chips));
+        if (s.key === "wsl" && !s.choices.length) detail.child(div().text_size(11).text_color(t.dim).child("wsl.exe lists no distribution to run in."));
       } else {
         detail.child(v_flex().gap(5).child(this.input(this.edit)).child(div().text_size(11).text_color(t.dim).child(s.hint)));
       }
@@ -80,7 +84,9 @@ export default function create(app) {
         .when(!draft && s.value !== null, el => el.child(div().text_size(11).text_color(t.dim).child(`Save puts ${s.title.toLowerCase()} back to the default.`)))
         .child(h_flex().gap(8).mt(4)
           .child(this.button("app-save", "Save", (_e, cx) => this.save(cx), { primary: true, enabled: draft !== (s.value ?? "") }))
-          .when(s.value !== null && Boolean(draft), el => el.child(this.button("app-default", `Use the default (${s.default})`, (_e, cx) => { this.edit.set_value(""); cx.notify(); }))));
+          .when(s.value !== null && Boolean(draft), el => el.child(this.button("app-default", `Use the default (${s.default})`, (_e, cx) => { this.edit.set_value(""); cx.notify(); })))
+          // app.restart (app 0.1.19) reopens the window; terminals keep running in the core.
+          .when(s.restart && commands().some(c => c.name === "app.restart"), el => el.child(this.button("app-restart", "Restart the app", () => run("app.restart")))));
       return this.split(420, [
         v_flex().id("app-settings").flex_1().min_h(0).overflow_y_scrollbar().gap(4).children(rows),
         div().text_size(11).text_color(t.dim).child(`Saved to ${this.settings.path}.`),
