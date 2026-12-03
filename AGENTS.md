@@ -21,7 +21,7 @@ The program is written in Rust. The first, Go implementation is kept on the
 
 ## Build, Test, and Development Commands
 
-Use Rust 1.99 or newer (edition 2024); interactive development requires
+Use Rust 1.100 or newer (edition 2024); interactive development requires
 `herdr-app`. Windows needs the MSVC toolchain only when building from source.
 Git 2.25 or newer is used for repository operations. Linux, macOS and Windows
 are all supported; Windows support is the reason this project exists, so

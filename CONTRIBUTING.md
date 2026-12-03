@@ -14,7 +14,7 @@ This is how to work on it.
 
 ## Getting set up
 
-You need Rust 1.99 or newer and Cargo to build from source, `herdr-app` to
+You need Rust 1.100 or newer and Cargo to build from source, `herdr-app` to
 drive the screen, and Git 2.25 or newer for repository operations. On Windows,
 the MSVC build tools are needed only when building from source.
 
@@ -70,7 +70,7 @@ real app home, reach GitHub or use the clipboard.
 
 - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and
   `cargo test` pass locally. CI then runs the same on Linux, macOS and
-  Windows, plus a build on Rust 1.99.
+  Windows, plus a build on Rust 1.100.
 - CI runs on its own only for the maintainer's pull requests. Anyone else's
   waits for approval: a fork's run is approved from the pull request, and a
   branch in this repository (Renovate's, a collaborator's) waits at the
