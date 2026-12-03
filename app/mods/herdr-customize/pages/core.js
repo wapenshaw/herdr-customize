@@ -82,6 +82,18 @@ async function guestCore() {
   return { exe: exe.endsWith(" (deleted)") ? null : exe, path: `${base}/herdr-core/config.toml` };
 }
 
+// Core 0.1.23 brings a kept terminal's program back only through these shells
+// (herdr-core's platform/*_resume.rs); any other start-up comes back bare.
+function resumes(windows, program, args) {
+  if (windows) {
+    // As Path::file_stem: PowerShell under any extension, in any case.
+    const name = program.split(/[\\/]/).pop();
+    const dot = name.lastIndexOf(".");
+    return !program || (/^(pwsh|powershell)$/i.test(dot > 0 ? name.slice(0, dot) : name) && args.every(a => /^-no(logo|profile|exit)$/i.test(a)));
+  }
+  return !/^(bash|zsh|sh|dash|fish)$/.test(program.split("/").pop()) || args.every(a => ["-l", "-i", "-li", "-il", "--login"].includes(a));
+}
+
 // Whether version a is before version b, both dotted numbers like 0.1.18.
 function older(a, b) {
   if (!a || !b) return false;
@@ -285,8 +297,12 @@ export default function create(app) {
       const windowsHere = platform() === "windows" && !this.machine && !wsl();
       const powershell = windowsHere ? [this.chip("shell-default", "PowerShell (default)", !this.coreText(), pickShell([]))] : [];
       const program = value(this.coreInput).toLowerCase();
+      const args = parseArgs(value(this.shellArgs));
       // Without the core's -Command hook, cd in the shell never reaches programs it starts.
-      const hookLost = windowsHere && /(^|[\\/])(pwsh|powershell)(\.exe)?$/.test(program) && !parseArgs(value(this.shellArgs)).some(a => /^-c(ommand)?$/i.test(a));
+      const hookLost = windowsHere && /(^|[\\/])(pwsh|powershell)(\.exe)?$/.test(program) && !args.some(a => /^-c(ommand)?$/i.test(a));
+      // Only a core that can resume loses anything; an unknown version gets no warning.
+      const coreVersion = this.machine ? this.core.machines.find(m => m.name === this.machine)?.version : herdr.updates?.()?.core?.version;
+      const resumeLost = Boolean(coreVersion) && !older(coreVersion, "0.1.23") && !resumes(windowsHere, value(this.coreInput).trim(), args);
       detail.child(h_flex().gap(6).flex_wrap().children([...powershell, ...this.core.shells.map((sh, i) =>
         this.chip(`shell-${i}`, sh.name, this.coreText() === JSON.stringify(sh.argv), pickShell(sh.argv)))]))
         .child(v_flex().gap(5).child(this.label("Program"))
@@ -295,7 +311,10 @@ export default function create(app) {
           .child(hint(s.hint)))
         .child(v_flex().gap(5).child(this.label("Arguments")).child(this.input(this.shellArgs))
           .child(hint("Split at spaces, like --login -i for Git Bash. An argument that holds spaces shows the list as JSON, like [\"-NoLogo\", \"-Command\", \"...\"]; edit it in that form. Leave empty for none.")))
-        .when(hookLost, el => el.child(div().text_size(11.5).text_color(t.working).child("Naming PowerShell here replaces the core's default start-up: new terminals no longer follow cd for the programs they start. Choose PowerShell (default) unless you need other arguments.")));
+        .when(hookLost, el => el.child(div().text_size(11.5).text_color(t.working).child("Naming PowerShell here replaces the core's default start-up: new terminals no longer follow cd for the programs they start. Choose PowerShell (default) unless you need other arguments.")))
+        .when(resumeLost, el => el.child(div().text_size(11.5).text_color(t.working).child(windowsHere
+          ? "With this shell, a kept terminal comes back as a bare shell after a reboot or crash: core 0.1.23 brings its program back only through PowerShell (default), or PowerShell with no arguments besides -NoLogo, -NoProfile or -NoExit."
+          : "With these arguments, a kept terminal comes back as a bare shell after a reboot or crash: core 0.1.23 brings its program back through bash, zsh, sh, dash or fish only when they get no arguments besides -l, -i, -li, -il or --login.")));
     } else {
       detail.child(v_flex().gap(5).child(this.input(this.coreInput)).child(hint(s.hint)).child(hint(`Default: ${s.default}`)));
     }

@@ -364,7 +364,9 @@ agent notes and their delay, draft wait, screen recovery, how long `hc wait`
 and other machines get, the key that leaves `hc attach`, and the size of a
 terminal nobody is watching. Draft wait defaults to 60 seconds; 0 leaves only
 the quiet pause. Screen recovery is off by default; when enabled, a lost kept
-terminal's last saved screen appears above its new shell at the next recovery.
+terminal's last saved screen appears above what replaces it at the next
+recovery: from core 0.1.23 its program, when it told the terminal how to
+resume it (OSC 7577), or else a new shell.
 
 On Windows, with no shell set, core 0.1.21 starts PowerShell 7 (`pwsh`) when
 it is installed, with a start-up hook that follows `cd` for the programs a
@@ -384,6 +386,14 @@ for this computer only, since the picker can't see another machine.
 PowerShell is the core's default there, with a hook that lets the core follow
 the shell's folder, so picking it empties the inputs, and saving that clears the setting rather than naming it. `socket` is left out: moving it leaves
 clients looking for the core in the old place.
+
+From core 0.1.23, a kept terminal whose program can resume comes back with it,
+but only through some shells: on Windows, PowerShell (default) or PowerShell
+with no arguments besides `-NoLogo`, `-NoProfile` or `-NoExit`; elsewhere, any
+shell except bash, zsh, sh, dash or fish given arguments other than `-l`, `-i`,
+`-li`, `-il` or `--login`. So on Windows, Git Bash, Nushell and WSL come back
+bare. On a core of 0.1.23 or later, the page warns when the shell picked would
+bring kept terminals back bare.
 
 Each machine runs its own core with its own file, so a setting changed here
 changes nothing on the others. When `hc machine ls` lists other machines, a
