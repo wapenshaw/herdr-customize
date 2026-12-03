@@ -14,6 +14,8 @@ enum Kind {
     Path,
     Toggle,
     Choice(&'static [&'static str]),
+    /// A WSL distribution `wsl.exe` lists, the default being Windows itself.
+    Distro,
 }
 
 struct Setting {
@@ -54,6 +56,15 @@ const SETTINGS: &[Setting] = &[
     Setting { key: "terminal_cell_width", title: "Cell width", group: "Terminal", about: "Terminal column width multiplier.", hint: "0.8 to 2", default: "1", kind: Kind::Number(0.8, 2.0) },
     Setting { key: "terminal_scroll_speed", title: "Scroll speed", group: "Terminal", about: "Wheel and trackpad multiplier.", hint: "0.1 to 5", default: "1", kind: Kind::Number(0.1, 5.0) },
     Setting { key: "font_ligatures", title: "Font ligatures", group: "Terminal", about: "Enable programming ligatures in terminal fonts.", hint: "On or off", default: "false", kind: Kind::Toggle },
+    Setting {
+        key: "terminal_rtl",
+        title: "Right-to-left text",
+        group: "Terminal",
+        about: "Show Hebrew, Arabic and other right-to-left text in its reading order. Programs that already reorder it, such as Emacs in a terminal, then show it reversed.",
+        hint: "On or off",
+        default: "false",
+        kind: Kind::Toggle,
+    },
     Setting {
         key: "minimum_contrast",
         title: "Minimum contrast",
@@ -101,6 +112,15 @@ const SETTINGS: &[Setting] = &[
         default: "automatic",
         kind: Kind::Text,
     },
+    Setting {
+        key: "wsl",
+        title: "Terminals run in",
+        group: "Behavior",
+        about: "Windows, or a WSL distribution whose shells, agents and files the app then uses; read when the app starts.",
+        hint: "A WSL distribution",
+        default: "Windows",
+        kind: Kind::Distro,
+    },
     Setting { key: "telemetry", title: "Telemetry", group: "Behavior", about: "Allow telemetry.", hint: "On or off", default: "true", kind: Kind::Toggle },
     Setting { key: "sounds.enabled", title: "Sounds", group: "Behavior", about: "Play agent notification sounds.", hint: "On or off", default: "true", kind: Kind::Toggle },
 ];
@@ -130,12 +150,56 @@ pub fn describe() -> Value {
         Err(e) => (Map::new(), Some(format!("{e:#}"))),
     };
     let settings: Vec<Value> = SETTINGS.iter().map(|s| {
-        let kind = match s.kind { Kind::Toggle => "toggle", Kind::Choice(_) => "choice", _ => "input" };
-        let choices = match s.kind { Kind::Choice(values) => values, _ => &[] };
+        let kind = match s.kind { Kind::Toggle => "toggle", Kind::Choice(_) | Kind::Distro => "choice", _ => "input" };
+        let choices: Vec<String> = match s.kind {
+            Kind::Choice(values) => values.iter().map(|v| (*v).to_owned()).collect(),
+            Kind::Distro => distros().unwrap_or_default(),
+            _ => Vec::new(),
+        };
         let value = get(&doc, s.key).map(shown);
-        json!({ "key": s.key, "title": s.title, "group": s.group, "about": s.about, "hint": s.hint, "default": s.default, "kind": kind, "choices": choices, "value": value, "macos_only": s.key == "option_as_alt", "restart": s.key == "core" })
+        json!({ "key": s.key, "title": s.title, "group": s.group, "about": s.about, "hint": s.hint, "default": s.default, "kind": kind, "choices": choices, "value": value, "macos_only": s.key == "option_as_alt", "windows_only": s.key == "wsl", "restart": matches!(s.key, "core" | "wsl") })
     }).collect();
     json!({ "path": path, "error": error, "settings": settings })
+}
+
+/// The distributions the app's own settings offer: the ones `wsl.exe` lists,
+/// without Docker Desktop's.
+#[cfg(all(windows, not(test)))]
+fn distros() -> Result<Vec<String>> {
+    let mut wsl = std::process::Command::new("wsl.exe");
+    let out = crate::proc::output_within(wsl.args(["--list", "--quiet"]).env("WSL_UTF8", "1"), std::time::Duration::from_secs(10))?;
+    if !out.status.success() {
+        bail!("wsl.exe --list failed: {}", distro_text(&out.stderr).trim());
+    }
+    Ok(distro_names(&distro_text(&out.stdout)))
+}
+
+#[cfg(all(not(windows), not(test)))]
+fn distros() -> Result<Vec<String>> {
+    bail!("WSL is only on Windows")
+}
+
+#[cfg(test)]
+fn distros() -> Result<Vec<String>> {
+    Ok(vec!["Ubuntu".into(), "Debian".into()])
+}
+
+/// wsl.exe writes UTF-16 unless it honors WSL_UTF8; dropping the NULs reads
+/// both, as the app does.
+#[cfg_attr(all(not(windows), not(test)), expect(dead_code, reason = "wsl.exe is only on Windows"))]
+fn distro_text(out: &[u8]) -> String {
+    String::from_utf8_lossy(out).chars().filter(|c| !matches!(c, '\0' | '\u{feff}' | '\u{fffd}')).collect()
+}
+
+#[cfg_attr(all(not(windows), not(test)), expect(dead_code, reason = "wsl.exe is only on Windows"))]
+fn distro_names(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in text.lines().map(str::trim).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("docker-desktop") && !n.eq_ignore_ascii_case("docker-desktop-data")) {
+        if !names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            names.push(name.to_owned());
+        }
+    }
+    names
 }
 
 /// A setting as the page shows it. The app writes some numbers from single
@@ -175,6 +239,13 @@ fn parse(s: &Setting, text: &str) -> Result<Value> {
                 bail!("{} must be {}", s.title, values.join(", "));
             }
             json!(text)
+        }
+        Kind::Distro => {
+            let listed = distros()?;
+            let Some(name) = listed.iter().find(|n| n.eq_ignore_ascii_case(text)) else {
+                bail!("{text:?} is not a WSL distribution here; {}", if listed.is_empty() { "wsl.exe lists none to run in".to_owned() } else { format!("choose one of: {}", listed.join(", ")) });
+            };
+            json!(name)
         }
         Kind::Integer => {
             let n: u64 = text.parse().with_context(|| format!("{} must be an integer", s.title))?;
@@ -290,6 +361,36 @@ mod tests {
         assert!(set("font_weight", Some("100.5")).is_err());
         assert!(set("appearance", Some("system")).is_err());
         assert!(set("worktrees.directory", Some("relative")).is_err());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    // wsl.exe writes UTF-16 by default; Docker Desktop's distributions run
+    // no shells, so the app leaves them out and so do we.
+    #[test]
+    fn lists_wsl_distributions_as_the_app_does() {
+        let utf16: Vec<u8> = "Ubuntu\r\ndocker-desktop\r\nDebian\r\nubuntu\r\n\r\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let bom = [&[0xff, 0xfe][..], &utf16].concat();
+        for out in [utf16, bom, b"Ubuntu\nDOCKER-DESKTOP-DATA\nDebian\n".to_vec()] {
+            assert_eq!(distro_names(&distro_text(&out)), ["Ubuntu", "Debian"]);
+        }
+    }
+
+    #[test]
+    fn wsl_takes_a_listed_distribution_and_restarts() {
+        let _guard = crate::testenv::isolated();
+        let path = super::super::home().join("settings.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{}").unwrap();
+        set("wsl", Some("debian")).unwrap();
+        assert_eq!(read(&path).unwrap()["wsl"], "Debian", "saved as wsl.exe names it");
+        assert!(set("wsl", Some("Arch")).is_err());
+        set("terminal_rtl", Some("on")).unwrap();
+        assert_eq!(read(&path).unwrap()["terminal_rtl"], true);
+        let described = describe();
+        let wsl = described["settings"].as_array().unwrap().iter().find(|s| s["key"] == "wsl").unwrap();
+        assert_eq!((&wsl["choices"], &wsl["value"], &wsl["restart"], &wsl["windows_only"]), (&json!(["Ubuntu", "Debian"]), &json!("Debian"), &json!(true), &json!(true)));
+        set("wsl", None).unwrap();
+        assert!(read(&path).unwrap().get("wsl").is_none(), "Windows is no key at all");
         std::fs::remove_file(&path).unwrap();
     }
 }
