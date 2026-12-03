@@ -79,7 +79,7 @@ const SETTINGS: [Setting; 10] = [
     Setting {
         key: "restore_screen",
         title: "Restore screen",
-        about: "After a reboot, show a kept terminal's last screen above its new shell. Applies at the next recovery.",
+        about: "After a reboot, crash or core stop, show a kept terminal's last screen above what replaces it: its program, when it can resume, or a new shell. Applies at the next recovery.",
         hint: "",
         default: "off",
         kind: Kind::Toggle,
