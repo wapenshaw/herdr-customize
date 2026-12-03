@@ -2,7 +2,7 @@
 name = "herdr-customize"
 version = "1.2.1"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 description = "The Customize screen for the Herdr desktop app: themes, keys, mods, layouts, popups, programs and settings, without hand-editing JSON. Linux, macOS and Windows."
 license = "MIT"
 homepage = "https://github.com/wapenshaw/herdr-customize?tab=readme-ov-file"
