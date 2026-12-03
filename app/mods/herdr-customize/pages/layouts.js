@@ -36,10 +36,12 @@ export default function create(app) {
       this.edit = InputState.new({ placeholder: "Value" });
     }
     current() { return this.data?.layouts.find(x => x.name === this.selected); }
-    refresh(cx) {
+    // expect: a layout the app was asked to make, missing from the last re-read when it failed.
+    refresh(cx, expect) {
       this.load(cx, ["layouts"], (data, cx) => {
         this.data = data;
         if (!this.current()) this.selected = data.layouts[0]?.name ?? "";
+        if (expect && !data.layouts.some(x => x.name === expect)) this.error = `The app did not make the copy ${expect}.`;
         this.pickField(this.field, cx);
       });
     }
@@ -49,8 +51,9 @@ export default function create(app) {
       if (this.view === "community" && !mods.reviewed) mods.marketSearch.focus(); else this.handle.focus();
     }
     // The app acts on a request some seconds later, so the list is read again a few times.
-    refreshSoon(cx) {
-      for (const ms of [1500, 3000, 5000, 8000, 12000]) cx.timer.after(ms, c => { if (this.view === "mine") this.refresh(c); });
+    refreshSoon(cx, expect) {
+      const delays = [1500, 3000, 5000, 8000, 12000];
+      delays.forEach((ms, i) => cx.timer.after(ms, c => { if (this.view === "mine") this.refresh(c, i === delays.length - 1 ? expect : undefined); }));
     }
     community(cx) {
       const mods = this.pages.mods;
@@ -124,16 +127,21 @@ export default function create(app) {
         .child(v_flex().gap(5).child(this.label("Make a copy to edit"))
           .child(h_flex().gap(8).child(div().flex_1().child(this.input(this.cloneName)))
             .child(this.button("layout-clone", "Make a copy", (_e, cx) => {
-              const taken = new Set(this.data.layouts.map(x => x.name));
+              // The app also refuses a name settings.json still holds layout choices for.
+              const taken = new Set([...this.data.layouts.map(x => x.name), ...this.data.saved]);
               let name = value(this.cloneName);
-              if (name && taken.has(name)) { this.error = `A layout named ${name} already exists.`; cx.notify(); return; }
+              if (name && taken.has(name)) {
+                this.error = this.data.layouts.some(x => x.name === name) ? `A layout named ${name} already exists.` : `Settings still hold choices for a layout named ${name}; pick another name.`;
+                cx.notify();
+                return;
+              }
               for (let n = 2; !name; n++) {
                 const free = n === 2 ? `${layout.name}-copy` : `${layout.name}-copy-${n - 1}`;
                 if (!taken.has(free)) name = free;
               }
               run("layout.clone", { name: layout.name, as: name });
               this.notice = `Copy ${name} requested. The app switches to it and it shows in the list in a moment.`;
-              this.refreshSoon(cx);
+              this.refreshSoon(cx, name);
               cx.notify();
             }))));
       if (layout.error) detail.child(div().text_size(12).text_color(t.blocked).child(layout.error));
