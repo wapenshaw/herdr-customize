@@ -122,6 +122,12 @@ fn run(args: &[String]) -> Result<Value> {
             super::layouts::set(a.need("name")?, a.need("field")?, if a.flags.contains_key("default") { None } else { Some(a.need("value")?) })?;
             Ok(super::layouts::describe())
         }
+        // --values: a JSON object of option keys to choices, null for the default.
+        "layout-options-set" => {
+            let values: serde_json::Map<String, Value> = serde_json::from_str(a.need("values")?).map_err(|e| anyhow!("--values must be a JSON object: {e}"))?;
+            super::layouts::set_options(a.need("name")?, &values)?;
+            Ok(super::layouts::describe())
+        }
         "programs" => Ok(super::programs::describe()),
         "program-set" => {
             super::programs::set(a.need("key")?, a.need("json")?, a.flags.get("run-line").copied())?;

@@ -215,6 +215,18 @@ terminal spacing and opacity, title bar and blur, and installed mod pickers
 for menus, notifications and ordered link handlers. **Fade other panes** (app
 0.1.18) sets `veil`, which lives in the tab block's pane frame, not the root.
 
+From app 0.1.19 a layout can declare its own options, such as Herdr's Pane
+gaps, Sidebar button, Space marks and Helpers. **Options** lists them for any
+layout, built-in ones included and not only the active one as Settings > Look
+does, in the layout's order, with its switches and choices. Picks are saved
+with **Save options** in `settings.json` under `layouts.<layout>.<option>`, the
+same place Settings > Look writes, and the app applies them at once. **Use the
+default** removes a choice; once a layout has none left its entry goes too, so
+it no longer blocks a copy by that name. A choice that would show a part of
+the layout whose mod is missing can't be picked and says which mod it needs,
+as the app makes it unavailable. Other settings and choices the layout no
+longer declares stay as they are.
+
 Community gallery lists the repositories tagged `herdr-layout` on GitHub, the
 same list as herdr.dev/gallery, with the same Review and Install as the Mods
 page. A layout with mods brings them. The first load of a page of results can
