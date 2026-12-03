@@ -105,7 +105,7 @@ const SETTINGS: &[Setting] = &[
     Setting { key: "sounds.enabled", title: "Sounds", group: "Behavior", about: "Play agent notification sounds.", hint: "On or off", default: "true", kind: Kind::Toggle },
 ];
 
-fn read(path: &Path) -> Result<Map<String, Value>> {
+pub(super) fn read(path: &Path) -> Result<Map<String, Value>> {
     match std::fs::read_to_string(path) {
         Ok(text) => match serde_json::from_str(text.trim_start_matches('\u{feff}')).with_context(|| format!("{} is not valid JSON", path.display()))? {
             Value::Object(map) => Ok(map),

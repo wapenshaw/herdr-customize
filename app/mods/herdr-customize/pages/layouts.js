@@ -34,6 +34,9 @@ export default function create(app) {
       this.field = "theme";
       this.cloneName = InputState.new({ placeholder: "Name for your copy (optional)" });
       this.edit = InputState.new({ placeholder: "Value" });
+      // Picks not saved yet, per layout and option; null puts one back to its default.
+      // Maps, since a layout or option may be named like an Object.prototype member.
+      this.optionDrafts = new Map();
     }
     current() { return this.data?.layouts.find(x => x.name === this.selected); }
     // expect: a layout the app was asked to make, missing from the last re-read when it failed.
@@ -104,6 +107,57 @@ export default function create(app) {
         this.pickField(this.field, cx);
       });
     }
+    // What an option shows: the pick made here, else the saved choice, else the default.
+    optionShown(layout, option) {
+      const draft = this.optionDrafts.get(layout.name)?.get(option.key);
+      return draft === undefined ? option.value ?? option.default : draft ?? option.default;
+    }
+    // The picks that differ from what settings.json holds.
+    optionChanges(layout) {
+      const drafts = this.optionDrafts.get(layout.name) ?? new Map();
+      return Object.fromEntries(layout.options.filter(o => drafts.has(o.key))
+        .filter(o => drafts.get(o.key) === null ? o.value != null : drafts.get(o.key) !== (o.value ?? o.default))
+        .map(o => [o.key, drafts.get(o.key)]));
+    }
+    saveOptions(cx) {
+      const layout = this.current();
+      const values = this.optionChanges(layout);
+      if (!Object.keys(values).length) return;
+      this.task(cx, "Saving layout options", ["layout-options-set", "--name", layout.name, "--values", JSON.stringify(values)], (data, cx) => {
+        this.data = data;
+        this.optionDrafts.delete(layout.name);
+        this.notice = `${layout.name}'s options saved; the app applies them at once.`;
+        cx.notify();
+      });
+    }
+    options(layout) {
+      const t = theme();
+      const pick = (option, choice) => (_e, cx) => {
+        if (!this.optionDrafts.has(layout.name)) this.optionDrafts.set(layout.name, new Map());
+        this.optionDrafts.get(layout.name).set(option.key, choice);
+        cx.notify();
+      };
+      const rows = layout.options.map(option => {
+        const shown = this.optionShown(layout, option);
+        // A choice whose mods are missing can't be picked, as in Settings > Look.
+        const choices = option.choices.map((c, i) => c.needs.length
+          ? div().id(`layout-option-${option.key}-${i}`).px(9).py(4).rounded(6).flex_none().text_size(11.5).bg(t.surface).text_color(t.dim).child(`${c.label} (needs ${c.needs.join(", ")})`)
+          : this.chip(`layout-option-${option.key}-${i}`, c.label, shown === c.value, pick(option, c.value)));
+        return v_flex().gap(5)
+          .child(h_flex().gap(8).items_center()
+            .child(div().text_size(12.5).font_medium().child(option.label))
+            .when(shown === option.default, el => el.child(div().text_size(11).text_color(t.dim).child("default"))))
+          .when(Boolean(option.description), el => el.child(div().text_size(11.5).text_color(t.muted).child(option.description)))
+          .child(h_flex().gap(5).flex_wrap().items_center().children(choices)
+            .when(option.value != null && this.optionDrafts.get(layout.name)?.get(option.key) !== null, el =>
+              el.child(this.chip(`layout-option-default-${option.key}`, "Use the default", false, pick(option, null)))));
+      });
+      return v_flex().gap(10)
+        .child(this.heading("Options"))
+        .child(div().text_size(11.5).text_color(t.dim).child(`The layout's own choices, the ones Settings > Look shows while it is active. They are saved in settings.json, not in the layout${layout.shipped ? ", so a built-in layout takes them too" : ""}, and apply at once.`))
+        .children(rows)
+        .child(h_flex().child(this.button("layout-options-save", "Save options", (_e, cx) => this.saveOptions(cx), { primary: true, enabled: Object.keys(this.optionChanges(layout)).length > 0 })));
+    }
     mine() {
       const t = theme();
       if (!this.data) return this.empty("Reading layouts…");
@@ -123,7 +177,7 @@ export default function create(app) {
           .child(div().text_size(18).font_semibold().child(layout.name))
           .child(div().flex_1())
           .child(this.button("layout-switch", layout.name === active ? "In use" : "Switch to this layout", (_e, cx) => { run("layout.switch", { name: layout.name }); this.refreshSoon(cx); }, { primary: true, enabled: layout.name !== active })))
-        .child(div().text_size(11.5).text_color(t.dim).child(layout.shipped ? "This one ships with the app and can't be edited. Make a copy to change its look." : "Your layout. The settings below change its look; its inner structure is kept as it is."))
+        .child(div().text_size(11.5).text_color(t.dim).child(layout.shipped ? `This one ships with the app and can't be edited${layout.options.length ? ", but its options can be set" : ""}. Make a copy to change its look.` : "Your layout. The settings below change its look; its inner structure is kept as it is."))
         .child(v_flex().gap(5).child(this.label("Make a copy to edit"))
           .child(h_flex().gap(8).child(div().flex_1().child(this.input(this.cloneName)))
             .child(this.button("layout-clone", "Make a copy", (_e, cx) => {
@@ -145,6 +199,7 @@ export default function create(app) {
               cx.notify();
             }))));
       if (layout.error) detail.child(div().text_size(12).text_color(t.blocked).child(layout.error));
+      if (layout.options.length > 0) detail.child(this.options(layout));
       if (layout.personal && !layout.error) {
         detail.child(this.heading("Settings"))
           .child(h_flex().gap(5).flex_wrap().children(FIELDS.map(([key, title]) => this.chip(`layout-field-${key}`, title, key === this.field, (_e, cx) => this.pickField(key, cx)))))
