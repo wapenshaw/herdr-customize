@@ -93,7 +93,9 @@ pub fn describe() -> Value {
             json!({"name": name, "shipped": is_shipped, "personal": !is_shipped, "root": root, "error": error})
         })
         .collect();
-    json!({"layouts": layouts, "mods": names(&home.join("mods"), true), "themes": themes()})
+    // App 0.1.19 refuses to copy a layout to a name settings.json holds choices for.
+    let saved: Vec<String> = read(&home.join("settings.json")).ok().and_then(|mut s| s.remove("layouts")).and_then(|l| l.as_object().map(|l| l.keys().cloned().collect())).unwrap_or_default();
+    json!({"layouts": layouts, "saved": saved, "mods": names(&home.join("mods"), true), "themes": themes()})
 }
 
 fn parse(field: &str, text: &str) -> Result<Value> {
@@ -293,5 +295,19 @@ mod tests {
         fs::write(&path, r#"{"type":"block","content":{"mod":"board","props":{"tab":"active","pane":{}}}}"#).unwrap();
         assert!(set("hc-layout-test-veil", "veil", Some("0.4")).is_err(), "a mod's props are no tab block");
         fs::remove_file(path).unwrap();
+    }
+
+    // App 0.1.19 refuses a copy named after layout choices settings.json
+    // still holds, so the page needs those names to avoid them.
+    #[test]
+    fn lists_layouts_with_saved_choices() {
+        let _guard = crate::testenv::isolated();
+        let home = super::super::home();
+        fs::create_dir_all(&home).unwrap();
+        assert_eq!(describe()["saved"], json!([]));
+        fs::write(home.join("settings.json"), r#"{"zoom":1,"layouts":{"main":{"space_marks":"letters"},"main-copy":{}}}"#).unwrap();
+        assert_eq!(describe()["saved"], json!(["main", "main-copy"]));
+        fs::write(home.join("settings.json"), "{broken").unwrap();
+        assert_eq!(describe()["saved"], json!([]));
     }
 }
