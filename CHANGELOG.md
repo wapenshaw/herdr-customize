@@ -4,6 +4,21 @@ release-please writes this file from the Conventional Commits on `main`;
 do not edit it by hand. Versions follow semver and match the `version` field
 in `Cargo.toml` and `herdr-plugin.toml`.
 
+## [1.3.0](https://github.com/wapenshaw/herdr-customize/compare/v1.2.1...v1.3.0) (2026-12-03)
+
+
+### Features
+
+* **app:** edit the settings app 0.1.19 added on the app page ([ab1dc01](https://github.com/wapenshaw/herdr-customize/commit/ab1dc01dc85a7ecb690480d66154734a01638cc8))
+* **app:** set a layout's options on the layouts page ([49d87e1](https://github.com/wapenshaw/herdr-customize/commit/49d87e11c941dc1f5a0c20b107bd7d288e7c8be1))
+
+
+### Bug Fixes
+
+* **app:** avoid layout copy names the app refuses ([8f7a08a](https://github.com/wapenshaw/herdr-customize/commit/8f7a08adb94c308ccec25a228a97f852c1dceb47))
+* **app:** reach the core and the program in wsl mode ([d8fe8cb](https://github.com/wapenshaw/herdr-customize/commit/d8fe8cbc1f7ac586356b9739e3b48fdd44a0802f))
+* **app:** warn when the core shell can't resume kept programs ([b4d55d3](https://github.com/wapenshaw/herdr-customize/commit/b4d55d310f5eabdc4c5c68dd3350a4751588443f))
+
 ## [1.2.1](https://github.com/wapenshaw/herdr-customize/compare/v1.2.0...v1.2.1) (2026-11-25)
 
 
