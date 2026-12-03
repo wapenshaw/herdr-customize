@@ -52,6 +52,12 @@ like any other. A copy that `app install` did not write looks for the
 binary in `~/.local/share/herdr-customize`, then on `PATH`, and shows the
 steps above when there is none.
 
+With app 0.1.19 on Windows, Settings > Machines can run this computer's
+terminals in a WSL distribution. The app then runs every command a mod starts
+inside that distribution, so the screen starts the Windows binary from its own
+folder, which the distribution reaches through its mount of that drive. The
+`~/.local/share/herdr-customize` it looks in is still the Windows one.
+
 The app's folder is `HERDR_APP_HOME`, else `$XDG_CONFIG_HOME/herdr-app`,
 else `~/.config/herdr-app` (on Windows, under your user profile). The app
 must be installed; herdr-customize finds `herdr-app` on `PATH` or where its
@@ -277,8 +283,8 @@ popup. Remote spaces are not supported.
 
 A program that paints its own colors, like btop, ignores the app's theme. Run
 it in its terminal-colors mode so it uses the theme's palette: `btop --tty_on`
-(`btop4win --tty_on` on Windows, the btop port that ships with winget). The
-example button fills that in.
+(`btop4win --tty_on` on Windows, the btop port that ships with winget, unless
+the app runs in WSL). The example button fills that in.
 
 Commands are split into arguments without a shell: single or double quotes
 group text, and a backslash escapes a quote. Other backslashes are preserved,
@@ -368,6 +374,18 @@ screen and opens a space on this computer running `hc machine login <machine>`
 to ask for it. Opening the screen again reads the machines afresh, so the
 machine shows as connected once the login worked.
 
+When the app runs in WSL, this computer's core is the one in the distribution,
+which the Windows binary can't reach. The screen asks it through the app's
+`hc`: it finds the running core's binary, and the file the core reads from that
+core's own `XDG_CONFIG_HOME` or `HOME`, so a moved file is followed. The machines,
+their login and updates are that core's too, its shells come from the
+distribution's `/etc/shells`, and PowerShell is not offered. The binary only
+checks and edits the text; the screen writes it back in the distribution
+through the app's own writer, or on the machine picked, with the same daily
+backup, kept private. A file that changed since the page read it is left
+alone and the page says so; one that is written keeps its permissions and
+group, and a link to it stays a link.
+
 The **Updates** card, when supported by the app, shows app and core versions,
 ready updates, the last successful check and core update errors. It offers
 the commands available in that app to check, update an unmanaged core, or
@@ -383,7 +401,10 @@ this checkout with a **Copy** button, and opening Customize says so in the
 bottom bar. Nothing updates by itself.
 The page also offers a command to copy and run in a terminal outside Herdr:
 `hc server restart --fresh` makes new terminals use that shell's environment
-without ending programs.
+without ending programs. When the app runs in WSL, the command names the
+distribution's core binary and is meant for a terminal of that distribution,
+since `hc` in PowerShell would restart the Windows core instead; it is not
+offered when that binary was replaced after the core started.
 
 ## Commands
 

@@ -96,6 +96,22 @@ fn run(args: &[String]) -> Result<Value> {
             super::core_config::update_machine(machine)?;
             Ok(super::core_config::describe(Some(machine)))
         }
+        // A core in a WSL distro (app 0.1.19): only the app reaches its files
+        // and hc, so the screen reads them there and writes the text returned.
+        "core-guest" => {
+            let text = match a.flags.get("read-error") {
+                Some(e) => Err(anyhow!("{e}")),
+                None => Ok(a.flags.get("text").map(|t| (*t).to_string())),
+            };
+            let machines: Value = serde_json::from_str(a.flag("machines")).unwrap_or_default();
+            let (machine, hc) = (a.flags.get("machine").copied(), a.flags.get("hc").copied());
+            Ok(super::core_config::describe_guest(text, a.need("path")?, machine, a.flag("shells"), a.flags.contains_key("mac"), &machines, hc))
+        }
+        "core-guest-apply" => {
+            let value = if a.flags.contains_key("default") { None } else { Some(a.need("value")?) };
+            let text = super::core_config::apply_guest(a.flags.get("text").copied(), a.need("path")?, a.flags.get("machine").copied(), a.need("key")?, value)?;
+            Ok(json!({ "text": text, "backup": format!("bak-{}", crate::fsutil::today()) }))
+        }
         "settings" => Ok(super::settings::describe()),
         "settings-set" => {
             super::settings::set(a.need("key")?, if a.flags.contains_key("default") { None } else { Some(a.need("value")?) })?;
@@ -364,5 +380,32 @@ mod tests {
         let dracula = all.iter().find(|p| p["name"] == "dracula-default").unwrap();
         assert!(dracula["dark"].as_bool().unwrap() && dracula["featured"].as_bool().unwrap() && dracula["ansi"].as_array().unwrap().len() == 16);
         assert!(call(&["nope"]).is_err());
+    }
+
+    // In WSL mode the screen reads the distro's file and writes back the
+    // text returned; the program reaches neither, so it must not need to.
+    #[test]
+    fn a_wsl_core_is_shown_and_edited_from_the_text_handed_over() {
+        let _guard = crate::testenv::isolated();
+        let path = "/home/me/.config/herdr-core/config.toml";
+        let machines = r#"{"machines":[{"name":"vps","state":"needs_login","version":"0.1.23"}]}"#;
+        let reply =
+            call(&["core-guest", "--path", path, "--text", "# mine\nnotes = false\n", "--shells", "/bin/bash\n/usr/bin/fish\n", "--machines", machines, "--hc", "/home/me/.local/bin/herdr-core"])
+                .unwrap();
+        assert_eq!((reply["path"].as_str(), reply["error"].as_str()), (Some(path), None));
+        assert_eq!(reply["settings"].as_array().unwrap().iter().find(|s| s["key"] == "notes").unwrap()["value"], "false");
+        assert_eq!(reply["shells"][1]["argv"], json!(["/usr/bin/fish"]));
+        assert_eq!(reply["machines"][0]["login"], json!(["/home/me/.local/bin/herdr-core", "machine", "login", "vps"]));
+        let reply = call(&["core-guest", "--path", path, "--machine", "vps", "--read-error", "vps: unreachable"]).unwrap();
+        assert_eq!((reply["path"].as_str(), reply["error"].as_str()), (Some("vps: ~/.config/herdr-core/config.toml"), Some("vps: unreachable")));
+        let edited = call(&["core-guest-apply", "--path", path, "--text", "# mine\nnotes = false\n", "--key", "history_mb", "--value", "20"]).unwrap();
+        assert_eq!(edited["text"], "# mine\nnotes = false\nhistory_mb = 20\n");
+        assert!(edited["backup"].as_str().unwrap().starts_with("bak-"));
+        let edited = call(&["core-guest-apply", "--path", path, "--text", "", "--key", "notes", "--value", "off"]).unwrap();
+        assert_eq!(edited["text"], "notes = false\n");
+        assert_eq!(call(&["core-guest-apply", "--path", path, "--key", "notes", "--default"]).unwrap()["text"], "");
+        let broken = call(&["core-guest-apply", "--path", path, "--text", "notes = [", "--key", "notes", "--value", "on"]).unwrap_err();
+        assert!(format!("{broken:#}").contains(path), "{broken:#}");
+        assert!(call(&["core-guest-apply", "--path", path, "--key", "notes", "--value", "maybe"]).is_err());
     }
 }

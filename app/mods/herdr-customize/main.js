@@ -1,13 +1,29 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, Input, ScrollHandle } from "gpui-base";
 import * as herdr from "herdr";
-import { REPO, reason, platform, chord } from "./lib.js";
+import { REPO, reason, platform, chord, wsl } from "./lib.js";
 import * as pages from "./pages.js";
 
 const { exec, home, appHome, theme, run, props, closeOverlay } = herdr;
 const BIN = "@BIN@";
 const PAGE_REGISTRY = Object.values(pages);
 let keysBound = false;
+
+// In WSL mode exec runs in the distro, which can't start a Windows path but can
+// start a program in its folder: exec maps a Windows cwd to the distro's mount.
+function runBin(bin, args, options) {
+  const at = Math.max(bin.lastIndexOf("/"), bin.lastIndexOf("\\"));
+  if (!wsl() || at < 0) return exec(bin, args, options);
+  return exec(`./${bin.slice(at + 1)}`, args, { ...options, cwd: bin.slice(0, at) });
+}
+
+// The Windows home, for a checkout under it: home() is the distro's in WSL mode,
+// while the app's folder stays on Windows, at ~/.config/herdr-app unless moved.
+function windowsHome() {
+  if (!wsl()) return home();
+  const match = /^(.*)[\\/]\.config[\\/]herdr-app[\\/]?$/.exec(appHome());
+  return match ? match[1] : null;
+}
 
 export default class Customize extends View {
   init(_props, cx) {
@@ -57,15 +73,19 @@ export default class Customize extends View {
     if (!BIN.startsWith("@")) return BIN;
     const name = `herdr-customize${platform() === "windows" ? ".exe" : ""}`;
     this.stale = "";
-    for (const bin of [`${home()}/.local/share/herdr-customize/target/release/${name}`, name]) {
+    const checkout = windowsHome();
+    for (const bin of [...checkout ? [`${checkout}/.local/share/herdr-customize/target/release/${name}`] : [], name]) {
       try {
         // The probe is the packages read, so its answer is kept.
-        const r = await exec(bin, ["app", "--home", appHome(), "api", "packages"]);
-        if (r.code === 0) {
-          try { const data = JSON.parse(r.stdout); if (!data.error) this.pages.mods.packages = data; } catch {}
-          return bin;
-        }
-        this.stale = bin;
+        const r = await runBin(bin, ["app", "--home", appHome(), "api", "packages"]);
+        let data = null;
+        try { data = JSON.parse(r.stdout); } catch {}
+        if (r.code === 0 && data && !data.error) this.pages.mods.packages = data;
+        // Only an older program lacks the command; any other answer is this one's, and its
+        // error shows when the page reads again. A missing program in WSL mode leaves no
+        // JSON, only an exit code (app 0.1.20: "can't cd to" its folder).
+        if (data?.error === 'unknown command "packages"') this.stale = bin;
+        else if (r.code === 0 || data) return bin;
       } catch {}
     }
     return null;
@@ -87,11 +107,13 @@ export default class Customize extends View {
     });
   }
 
+  // args: the program's API words, or a function that gets the answer another way.
   async call(args) {
+    if (typeof args === "function") return args();
     const bin = await this.binFound;
     if (!bin) throw new Error("herdr-customize is not installed");
     // exec's default 30 s is shorter than a download or a first Browse may take.
-    const r = await exec(bin, ["app", "--home", appHome(), "api", ...args], { timeout: 600000 });
+    const r = await runBin(bin, ["app", "--home", appHome(), "api", ...args], { timeout: 600000 });
     let data;
     try { data = JSON.parse(r.stdout); } catch { throw new Error(r.stderr.trim() || `herdr-customize exited with ${r.code}`); }
     if (data.error) throw new Error(data.error);
