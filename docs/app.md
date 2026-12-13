@@ -190,10 +190,10 @@ seconds instead of downloading its whole history and unrelated code.
 
 The App page edits the app's `settings.json`: appearance and fonts, terminal
 spacing and contrast, right-to-left text, clipboard and keyboard behavior,
-worktree location, telemetry and sounds. Option as Alt is shown on macOS only.
-Changes apply live except the core binary path and, on Windows, **Terminals
-run in**, which the app reads at startup. A worktree path is absolute or
-starts with `~` and refers to the space's machine.
+worktree location, updates, telemetry and sounds. Option as Alt is shown on
+macOS only. Changes apply live except the core binary path and, on Windows,
+**Terminals run in**, which the app reads at startup. A worktree path is
+absolute or starts with `~` and refers to the space's machine.
 
 **Terminals run in** (app 0.1.19, Windows only) picks Windows or one of the
 WSL distributions `wsl.exe --list` shows, leaving out Docker Desktop's, as
@@ -203,6 +203,13 @@ terminals keep running in the core, and on the next start the app offers to
 install `hc` in a distribution that lacks it. **Right-to-left text** (app
 0.1.19) sets `terminal_rtl`: programs that reorder such text themselves, such
 as Emacs in a terminal, then show it reversed.
+
+**Updates** (app 0.1.21) sets `updates`: `auto`, the default, downloads app
+updates and installs them on quit or restart; `notify` offers Download;
+`off` checks only when asked. In `auto`, the first start after an app update
+also brings a core no package manager owns up to date, keeping its terminals;
+in the other modes core updates are manual. A `HERDR_APP_NO_UPDATE` in the
+app's environment turns updates off whatever the setting says.
 
 Use **Use the default** to remove a setting. Other settings, including
 custom sound files and keys used by mods, are preserved in their original
