@@ -52,10 +52,11 @@ like any other. A copy that `app install` did not write looks for the
 binary in `~/.local/share/herdr-customize`, then on `PATH`, and shows the
 steps above when there is none.
 
-With app 0.1.19 on Windows, Settings > Machines can run this computer's
-terminals in a WSL distribution. The app then runs every command a mod starts
-inside that distribution, so the screen starts the Windows binary from its own
-folder, which the distribution reaches through its mount of that drive. The
+With app 0.1.19 on Windows, Settings > Machines (Your herd in apps after
+0.1.21) can run this computer's terminals in a WSL distribution. The app then
+runs every command a mod starts inside that distribution, so the screen starts
+the Windows binary from its own folder, which the distribution reaches through
+its mount of that drive. The
 `~/.local/share/herdr-customize` it looks in is still the Windows one.
 
 The app's folder is `HERDR_APP_HOME`, else `$XDG_CONFIG_HOME/herdr-app`,
@@ -197,10 +198,11 @@ absolute or starts with `~` and refers to the space's machine.
 
 **Terminals run in** (app 0.1.19, Windows only) picks Windows or one of the
 WSL distributions `wsl.exe --list` shows, leaving out Docker Desktop's, as
-Settings → Machines does; Windows removes the `wsl` key. After saving either
-start-time setting, **Restart the app** runs the app's `app.restart`;
-terminals keep running in the core, and on the next start the app offers to
-install `hc` in a distribution that lacks it. **Right-to-left text** (app
+Settings → Machines (Your herd in apps after 0.1.21) does; Windows removes the
+`wsl` key. After saving either start-time setting, **Restart the app** runs
+the app's `app.restart`; terminals keep running in the core, and on the next
+start the app offers to install `hc` in a distribution that lacks it.
+**Right-to-left text** (app
 0.1.19) sets `terminal_rtl`: programs that reorder such text themselves, such
 as Emacs in a terminal, then show it reversed.
 
