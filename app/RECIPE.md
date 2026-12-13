@@ -64,7 +64,11 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
   value or its default, and the file's path. On the right, the setting's
   title and description, then chips of the shells found here with Program
   and Arguments for Shell, On and Off for Agent notes, or one input, then
-  **Save** and **Use the default** when it is set.
+  **Save** and **Use the default** when it is set. Above them, an Updates
+  card: the app's, core's, Customize's and each connected machine's
+  version with a badge when news waits, the last check and the update mode,
+  and **Check**, **Download**, **Update core**, **Restart into update** and
+  **Update <machine>** as they apply.
 - **App**: the app's `settings.json` by group (Look, Terminal, Input and
   clipboard, Behavior); each setting with its value or default, an input or
   chips, **Save** and **Use the default**.
@@ -105,8 +109,9 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
 - `mod.json`: `"place": "none"`, an overlay of `0.86` by `0.86`: sizes up
   to 1 are shares of the window.
 - `herdr`: `exec`, `home`, `appHome`, `theme`, `themes`, `settings`, `keys`,
-  `commands`, `run`, `props`, `closeOverlay`, `window`.
-- Commands: `app.theme`, `app.settings`, `mod.open`, `layout.switch`.
+  `commands`, `run`, `props`, `closeOverlay`, `window`, `updates`.
+- Commands: `app.theme`, `app.settings`, `mod.open`, `layout.switch`,
+  `app.check_updates`, `app.download_update`, `app.update_core`, `app.update`.
 - Every read and write is `herdr-customize app --home <appHome()> api
   <command>`, which prints JSON: `palettes`, `theme-write`, `key-check`,
   `key-set`, `key-remove`, `key-shipped`, `key-shipped-add`,
@@ -130,6 +135,12 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
   value before writing it.
 - The app upgrades only a `keys.json` that is byte for byte one it shipped;
   any edit, this mod's own key included, stops its new keys arriving.
+- From app 0.1.21 only the `auto` update mode downloads by itself, so offer
+  `app.download_update` for `updates().app.available`, which is only ever
+  newer than `ready`. Check also refreshes Customize's own release check, so
+  it stays when `updates().checks` is false.
+- Skip `temporary` machines from `hc machine ls`, as the app's pickers do. A
+  herd machine (`network`) refuses `hc machine update`; it runs `hc update`.
 
 ## Done when
 
