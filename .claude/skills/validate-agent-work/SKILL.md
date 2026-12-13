@@ -40,7 +40,7 @@ before handing work back.
    cargo clippy --all-targets --target x86_64-unknown-linux-gnu -- -D warnings
    ```
 
-   If `ring` fails for want of the target's C headers, run them on a copy with
+   If `aws-lc-sys` fails for want of the target's C headers, run them on a copy with
    ureq's TLS feature off, as AGENTS.md describes. Windows support is
    never dropped to make a check pass.
 
