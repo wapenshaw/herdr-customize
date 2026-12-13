@@ -2,9 +2,8 @@
 
 ## Supported versions
 
-herdr-customize is pre-1.0: a fix lands on `main` and ships in the next
-release rather than as a patch to an older tag. Only the newest release is
-supported.
+Only the newest release is supported: a fix lands on `main` and ships in the
+next release rather than as a patch to an older tag.
 
 ## Reporting a vulnerability
 
@@ -15,10 +14,11 @@ place once a fix is out.
 
 Include what makes it reproducible:
 
-- the plugin version (from `herdr plugin list`), your Herdr version and your
-  OS;
-- what an attacker controls (a theme file, a plugin's manifest or config, a
-  marketplace search result, a release download) and what that gets them;
+- the herdr-customize version (on the Mods page beside "This screen"), your
+  Herdr app version (`herdr-app --version`) and your OS;
+- what an attacker controls (a theme file, a mod or layout package's files or
+  recipe, a GitHub search result, a release download) and what that gets
+  them;
 - the shortest sequence that shows it.
 
 This is a one-person project, so a fix takes as long as it takes, but you will
