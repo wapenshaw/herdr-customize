@@ -68,7 +68,7 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
   card: the app's, core's, Customize's and each connected machine's
   version with a badge when news waits, the last check and the update mode,
   and **Check**, **Download**, **Update core**, **Restart into update** and
-  **Update <machine>** as they apply.
+  **Update** with a machine's name, as they apply.
 - **App**: the app's `settings.json` by group (Look, Terminal, Input and
   clipboard, Behavior); each setting with its value or default, an input or
   chips, **Save** and **Use the default**.
@@ -109,14 +109,16 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
 - `mod.json`: `"place": "none"`, an overlay of `0.86` by `0.86`: sizes up
   to 1 are shares of the window.
 - `herdr`: `exec`, `home`, `appHome`, `theme`, `themes`, `settings`, `keys`,
-  `commands`, `run`, `props`, `closeOverlay`, `window`, `updates`.
-- Commands: `app.theme`, `app.settings`, `mod.open`, `layout.switch`,
-  `app.check_updates`, `app.download_update`, `app.update_core`, `app.update`.
+  `commands`, `run`, `props`, `closeOverlay`, `window`, `updates`,
+  `machines`, `knownAgents`, `shared`, `readTextFile`, `writeTextFile`,
+  `pickFiles`, `checking`.
+- Commands: `app.theme`, `app.settings`, `app.restart`, `mod.open`,
+  `space.new`, `layout.switch`, `layout.clone`, `app.check_updates`,
+  `app.download_update`, `app.update_core`, `app.update`.
 - Every read and write is `herdr-customize app --home <appHome()> api
-  <command>`, which prints JSON: `palettes`, `theme-write`, `key-check`,
-  `key-set`, `key-remove`, `key-shipped`, `key-shipped-add`,
-  `key-shipped-dismiss`, `packages`, `market`, `review`, `install`,
-  `remove`, `core`, `core-set`. `src/app/api.rs` in this repository is the reference.
+  <command>`, which prints JSON, such as `palettes`, `key-set`, `review`,
+  `install`, `core-set` and `settings-set`. `src/app/api.rs` in this
+  repository lists them all.
 
 ## Watch out
 
@@ -145,8 +147,8 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
 ## Done when
 
 - The key opens it and typing filters the themes at once.
-- Tab goes Themes, Keys, Mods, Core and back to Themes from every page, and
-  Shift+Tab the other way.
+- Tab goes Themes, Keys, Mods, Layouts, Core, App, Popups, Programs and back
+  to Themes from every page, and Shift+Tab the other way.
 - Enter on a theme changes the app's theme for that slot.
 - Picking `alt-1` shows "Show a space (by position or id)." under Action.
 - `owner/repo` and Enter on Browse GitHub shows its review.
