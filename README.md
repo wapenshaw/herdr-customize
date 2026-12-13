@@ -9,10 +9,10 @@ herdr-customize adds a Customize screen to the [Herdr app](https://herdr.dev) fo
 - **Mods and layouts from GitHub**: browse `herdr-mod` and `herdr-layout` repositories, review, install and update them; Copy mode and Scrollback ship with Customize.
 - **Layouts**: switch, copy and restyle layouts (theme, fonts, spacing, opacity, title bar, fading other panes), and set any layout's own options, built-in ones included.
 - **herdr-core settings**: the shell, with a warning when it would stop kept terminals resuming, plus scrollback, agent notes and screen recovery, on this computer or a connected machine.
-- **App settings**: look, terminal (right-to-left text included), clipboard and worktree folder; on Windows, the WSL distribution terminals run in, and a restart button.
+- **App settings**: look, terminal (right-to-left text included), clipboard, worktree folder and how the app updates; on Windows, the WSL distribution terminals run in, and a restart button.
 - **Popups**: a key that opens lazygit, btop or any command in a floating terminal.
 - **Programs**: rename, recolor or add the agents in the + menu.
-- **Updates and health**: app, core, machine and Customize versions with their update commands, and the app's errors in a bar under every page.
+- **Updates and health**: app, core, machine and Customize versions with their update commands, a Download button when the app leaves updates to you, and the app's errors in a bar under every page.
 - **Safe writes**: on the Layouts, Core and App pages nothing is written until **Save**; settings files are replaced atomically with a daily backup, and one that doesn't parse is never overwritten.
 - **Linux, macOS and Windows**, including the app's WSL mode.
 
