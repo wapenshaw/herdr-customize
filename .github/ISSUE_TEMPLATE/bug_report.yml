@@ -1,13 +1,14 @@
 name: Bug report
-description: A page of the popup misbehaves, or a change does not reach Herdr or your terminal
+description: A page of the Customize screen misbehaves, or a change does not reach the Herdr app or herdr-core
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        If the popup does not open at all, check `herdr plugin list` first:
-        the plugin has to be installed and enabled, and a key has to be bound
-        to `herdr-customize.open` (see "Bind a key" in docs/install.md).
+        If the screen does not open at all, run `herdr-customize app install`
+        again (see docs/install.md): it binds ctrl+shift+y (cmd+shift+y on
+        macOS) unless that key is taken, and the command palette lists
+        Customize. `herdr-app status` shows the errors the app reports.
 
   - type: dropdown
     id: page
@@ -15,9 +16,13 @@ body:
       label: Page
       options:
         - Themes
-        - Plugins
         - Keys
-        - Settings
+        - Mods
+        - Layouts
+        - Core
+        - App
+        - Popups
+        - Programs
         - Install or update
         - Other
     validations:
@@ -27,7 +32,7 @@ body:
     id: what-happened
     attributes:
       label: What happened
-      description: What you pressed, and what the popup, Herdr or your terminal did.
+      description: What you pressed, and what the screen, the app or herdr-core did.
     validations:
       required: true
 
@@ -43,29 +48,39 @@ body:
     attributes:
       label: How to reproduce it
       placeholder: |
-        1. Open the popup
-        2. Press Tab to reach Settings
+        1. Open Customize
+        2. Press Tab to reach Core
         3. …
     validations:
       required: true
 
   - type: input
-    id: plugin-version
+    id: version
     attributes:
       label: herdr-customize version
-      description: From `herdr plugin list`.
-      placeholder: "0.1.0"
+      description: >-
+        Shown on the Mods page beside "This screen", and in the Core page's
+        Updates card. If the screen won't open, give `git describe --tags`
+        from the checkout, or "unknown".
+      placeholder: "1.3.0"
     validations:
       required: true
 
   - type: input
-    id: herdr-version
+    id: app-version
     attributes:
-      label: Herdr version
-      description: From `herdr --version`.
-      placeholder: "herdr 0.9.5"
+      label: Herdr app version
+      description: From `herdr-app --version`.
+      placeholder: "herdr-app 0.1.21"
     validations:
       required: true
+
+  - type: input
+    id: core-version
+    attributes:
+      label: herdr-core version
+      description: From `hc --version`, or the Core page's Updates card.
+      placeholder: "hc 0.1.23"
 
   - type: dropdown
     id: os
@@ -73,23 +88,17 @@ body:
       label: Operating system
       options:
         - Windows
+        - Windows, with terminals running in WSL
         - macOS
         - Linux
     validations:
       required: true
 
-  - type: input
-    id: terminal
-    attributes:
-      label: Terminal emulator
-      description: Theme sync depends on it, and on whether Herdr runs over SSH.
-      placeholder: "Windows Terminal, Ghostty, WezTerm over SSH, …"
-
   - type: textarea
-    id: config
+    id: files
     attributes:
-      label: Relevant config
+      label: Relevant files
       description: >-
-        The part of `config.toml` the bug touches, if any. Remove anything you
-        would rather not publish.
-      render: toml
+        The part of `settings.json`, `keys.json`, a layout or herdr-core's
+        `config.toml` the bug touches, if any. Remove anything you would
+        rather not publish.
