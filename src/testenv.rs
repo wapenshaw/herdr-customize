@@ -42,6 +42,7 @@ static SANDBOX: LazyLock<PathBuf> = LazyLock::new(|| {
     {
         let dir = std::env::temp_dir().join(format!("herdr-customize-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
+        prune_old_sandboxes();
         fs::create_dir_all(&dir).unwrap();
         // SAFETY: runs once, under LOCK, which every test that touches the
         // environment holds.
@@ -69,6 +70,18 @@ static SANDBOX: LazyLock<PathBuf> = LazyLock::new(|| {
         dir
     }
 });
+
+/// The test harness runs nothing at exit, so each run removes the sandboxes
+/// earlier runs left; an hour's grace spares one another run is still using.
+fn prune_old_sandboxes() {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else { return };
+    for entry in entries.flatten() {
+        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age.as_secs() > 3600));
+        if old && entry.file_name().to_string_lossy().starts_with("herdr-customize-test-") {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
 
 /// Holds the lock with the sandbox in place.
 pub fn isolated() -> MutexGuard<'static, ()> {
