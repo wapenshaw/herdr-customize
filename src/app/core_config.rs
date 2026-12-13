@@ -380,15 +380,17 @@ fn machines() -> Vec<Value> {
     machine_list(&reply, super::core_bin().map(|b| b.to_string_lossy().into_owned()).as_deref())
 }
 
-/// The machines in an `hc machine ls --json` reply; hc logs in to one.
+/// The machines in an `hc machine ls --json` reply; hc logs in to one. Like
+/// the app, it skips temporary ones: `--temp` sandboxes, outbound-only herd devices.
 fn machine_list(reply: &Value, hc: Option<&str>) -> Vec<Value> {
-    reply["machines"].as_array().into_iter().flatten().map(|m| machine(m, hc)).collect()
+    reply["machines"].as_array().into_iter().flatten().filter(|m| m["temporary"] != true).map(|m| machine(m, hc)).collect()
 }
 
 /// One machine as the Core page shows it. One that needs a password or code
-/// carries the command that logs in to it, which needs a terminal.
+/// carries the command that logs in to it, which needs a terminal. A herd
+/// (`network`) machine refuses `hc machine update`.
 fn machine(m: &Value, hc: Option<&str>) -> Value {
-    let mut out = json!({ "name": m["name"], "state": m["state"], "version": m["version"] });
+    let mut out = json!({ "name": m["name"], "state": m["state"], "version": m["version"], "network": m["network"] == true });
     if m["state"] == "needs_login"
         && let (Some(hc), Some(name)) = (hc, m["name"].as_str())
     {
@@ -501,6 +503,18 @@ mod tests {
             assert!(machine(&ls(state), Some("/bin/hc")).get("login").is_none(), "{state}");
         }
         assert!(machine(&ls("needs_login"), None).get("login").is_none());
+    }
+
+    #[test]
+    fn machine_list_skips_temporary_machines_and_marks_herd_ones() {
+        let reply = json!({ "machines": [
+            { "name": "vps", "state": "connected", "version": "0.1.23" },
+            { "name": "sandbox", "state": "connected", "version": "0.1.23", "temporary": true },
+            { "name": "laptop", "state": "connected", "version": "0.1.23", "network": true },
+        ] });
+        let machines = machine_list(&reply, None);
+        let listed: Vec<(&str, bool)> = machines.iter().map(|m| (m["name"].as_str().unwrap(), m["network"] == true)).collect();
+        assert_eq!(listed, [("vps", false), ("laptop", true)]);
     }
 
     /// A shell script the Core page runs in WSL mode.

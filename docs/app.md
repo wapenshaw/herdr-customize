@@ -404,7 +404,9 @@ bring kept terminals back bare.
 
 Each machine runs its own core with its own file, so a setting changed here
 changes nothing on the others. When `hc machine ls` lists other machines, a
-**Settings of** row picks whose file the page edits: this computer's, or
+**Settings of** row picks whose file the page edits. Like the app's own
+pickers, it leaves out temporary machines: an agent's `--temp` sandbox, and a
+device in your herd that accepts no connections. It picks this computer's, or
 another machine's `~/.config/herdr-core/config.toml`, read and written through
 `hc file --on <machine>` with the same checks and a daily backup beside it.
 A machine that sets `XDG_CONFIG_HOME` keeps its file elsewhere, which the page
@@ -443,7 +445,9 @@ when that turned updates off. **Check** stays where the app can't check,
 since it also checks herdr-customize.
 It also lists each connected machine's core, and offers `hc machine update`
 for one older than this computer's: that copies this computer's `hc` there and
-restarts its core, and its terminals keep running.
+restarts its core, and its terminals keep running. A machine that joined
+through your herd refuses that, so for one the card says to run `hc update`
+in a terminal on it instead.
 It lists herdr-customize as well. Once a day, and on **Check**, it asks GitHub
 for the latest release, keeping the answer in `data/herdr-customize/latest.json`.
 When a newer one is out, its column says so, the card shows the update steps for
