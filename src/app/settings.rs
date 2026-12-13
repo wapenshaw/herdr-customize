@@ -16,6 +16,8 @@ enum Kind {
     Choice(&'static [&'static str]),
     /// A WSL distribution `wsl.exe` lists, the default being Windows itself.
     Distro,
+    /// An MP3 replacing the attention sound the app calls this name.
+    Sound(&'static str),
 }
 
 struct Setting {
@@ -132,6 +134,24 @@ const SETTINGS: &[Setting] = &[
     },
     Setting { key: "telemetry", title: "Telemetry", group: "Behavior", about: "Allow telemetry.", hint: "On or off", default: "true", kind: Kind::Toggle },
     Setting { key: "sounds.enabled", title: "Sounds", group: "Behavior", about: "Play agent notification sounds.", hint: "On or off", default: "true", kind: Kind::Toggle },
+    Setting {
+        key: "sounds.done",
+        title: "Done sound",
+        group: "Behavior",
+        about: "Played when an agent finishes while you aren't looking at it, in place of Herdr's own.",
+        hint: "An MP3 file: a full path, or one relative to the app's folder",
+        default: "Herdr's",
+        kind: Kind::Sound("done"),
+    },
+    Setting {
+        key: "sounds.blocked",
+        title: "Needs-you sound",
+        group: "Behavior",
+        about: "Played when an agent needs you, in place of Herdr's own.",
+        hint: "An MP3 file: a full path, or one relative to the app's folder",
+        default: "Herdr's",
+        kind: Kind::Sound("blocked"),
+    },
 ];
 
 pub(super) fn read(path: &Path) -> Result<Map<String, Value>> {
@@ -160,13 +180,14 @@ pub fn describe() -> Value {
     };
     let settings: Vec<Value> = SETTINGS.iter().map(|s| {
         let kind = match s.kind { Kind::Toggle => "toggle", Kind::Choice(_) | Kind::Distro => "choice", _ => "input" };
+        let sound = match s.kind { Kind::Sound(name) => json!(name), _ => Value::Null };
         let choices: Vec<String> = match s.kind {
             Kind::Choice(values) => values.iter().map(|v| (*v).to_owned()).collect(),
             Kind::Distro => distros().unwrap_or_default(),
             _ => Vec::new(),
         };
         let value = get(&doc, s.key).map(shown);
-        json!({ "key": s.key, "title": s.title, "group": s.group, "about": s.about, "hint": s.hint, "default": s.default, "kind": kind, "choices": choices, "value": value, "macos_only": s.key == "option_as_alt", "windows_only": s.key == "wsl", "restart": matches!(s.key, "core" | "wsl") })
+        json!({ "key": s.key, "title": s.title, "group": s.group, "about": s.about, "hint": s.hint, "default": s.default, "kind": kind, "choices": choices, "value": value, "macos_only": s.key == "option_as_alt", "windows_only": s.key == "wsl", "restart": matches!(s.key, "core" | "wsl"), "sound": sound })
     }).collect();
     json!({ "path": path, "error": error, "settings": settings })
 }
@@ -255,6 +276,17 @@ fn parse(s: &Setting, text: &str) -> Result<Value> {
                 bail!("{text:?} is not a WSL distribution here; {}", if listed.is_empty() { "wsl.exe lists none to run in".to_owned() } else { format!("choose one of: {}", listed.join(", ")) });
             };
             json!(name)
+        }
+        // The app resolves a relative path against its folder, and plays only MP3.
+        Kind::Sound(_) => {
+            let file = super::home().join(text);
+            if !file.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp3")) {
+                bail!("{} must be an MP3 file", s.title);
+            }
+            if !file.is_file() {
+                bail!("{} is not a file", file.display());
+            }
+            json!(text)
         }
         Kind::Integer => {
             let n: u64 = text.parse().with_context(|| format!("{} must be an integer", s.title))?;
@@ -373,6 +405,28 @@ mod tests {
         assert!(set("appearance", Some("system")).is_err());
         assert!(set("updates", Some("weekly")).is_err());
         assert!(set("worktrees.directory", Some("relative")).is_err());
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_sound_is_an_existing_mp3_beside_the_app_or_anywhere() {
+        let _guard = crate::testenv::isolated();
+        let home = super::super::home();
+        let path = home.join("settings.json");
+        std::fs::create_dir_all(home.join("sounds")).unwrap();
+        std::fs::write(&path, r#"{"sounds":{"enabled":false}}"#).unwrap();
+        std::fs::write(home.join("sounds/ding.MP3"), "mp3").unwrap();
+        std::fs::write(home.join("sounds/ding.wav"), "wav").unwrap();
+        let absolute = home.join("sounds/ding.MP3").to_string_lossy().into_owned();
+        set("sounds.done", Some(&absolute)).unwrap();
+        set("sounds.blocked", Some("sounds/ding.MP3")).unwrap();
+        let doc = read(&path).unwrap();
+        assert_eq!((&doc["sounds"]["done"], &doc["sounds"]["blocked"], &doc["sounds"]["enabled"]), (&json!(absolute), &json!("sounds/ding.MP3"), &json!(false)));
+        assert!(set("sounds.done", Some("sounds/ding.wav")).is_err(), "not an MP3");
+        assert!(set("sounds.done", Some("sounds/gone.mp3")).is_err(), "no such file");
+        let described = describe();
+        let done = described["settings"].as_array().unwrap().iter().find(|s| s["key"] == "sounds.done").unwrap();
+        assert_eq!((&done["sound"], &done["kind"]), (&json!("done"), &json!("input")));
         std::fs::remove_file(&path).unwrap();
     }
 

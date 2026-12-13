@@ -1,7 +1,9 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState } from "gpui-base";
-import { theme, run, commands } from "herdr";
-import { page, value, platform } from "../lib.js";
+import * as herdr from "herdr";
+import { page, value, platform, reason } from "../lib.js";
+
+const { theme, run, commands } = herdr;
 
 export default function create(app) {
   class Page {
@@ -48,6 +50,16 @@ export default function create(app) {
         this.pick(s.key, cx);
       });
     }
+    // The picker shows this computer's files, which is where settings.json lives.
+    chooseSound(cx) {
+      cx.spawn(async cx => {
+        try {
+          const files = await herdr.pickFiles({ prompt: "Use" });
+          if (files?.[0]) this.edit.set_value(files[0]);
+        } catch (e) { this.error = reason(e); }
+        cx.notify();
+      });
+    }
     focus() { if (this.settings && this.current()?.kind === "input") this.edit.focus(); else this.handle.focus(); }
     show(cx) { if (!this.settings) this.load(cx, ["settings"], (data, cx) => { this.settings = data; this.pick(this.selected, cx); }); }
     render() {
@@ -76,6 +88,13 @@ export default function create(app) {
         chips.push(...s.choices.map(v => this.chip(`app-choice-${v}`, v, (draft || s.default) === v, (_e, cx) => { this.edit.set_value(v); cx.notify(); })));
         detail.child(h_flex().gap(6).flex_wrap().children(chips));
         if (s.key === "wsl" && !s.choices.length) detail.child(div().text_size(11).text_color(t.dim).child("wsl.exe lists no distribution to run in."));
+      } else if (s.sound) {
+        // playSound takes the draft's file, or the name, which plays what settings.json holds.
+        detail.child(v_flex().gap(5)
+          .child(h_flex().gap(8).child(div().flex_1().min_w(0).child(this.input(this.edit)))
+            .when(typeof herdr.pickFiles === "function", el => el.child(this.button("app-sound-choose", "Choose…", (_e, cx) => this.chooseSound(cx))))
+            .when(typeof herdr.playSound === "function", el => el.child(this.button("app-sound-play", "Play", () => herdr.playSound(draft || s.sound)))))
+          .child(div().text_size(11).text_color(t.dim).child(s.hint)));
       } else {
         detail.child(v_flex().gap(5).child(this.input(this.edit)).child(div().text_size(11).text_color(t.dim).child(s.hint)));
       }
