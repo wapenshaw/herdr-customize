@@ -249,7 +249,7 @@ export default function create(app) {
       .child(column("updates-app", "App", updates.app.version, appBadges.length ? h_flex().gap(6).children(appBadges) : null))
       .child(column("updates-core", updates.core.managed ? `Core · ${updates.core.managed}` : "Core", updates.core.version, ready(updates.core.ready)))
       .when(Boolean(this.latest), el => el.child(column("updates-customize", "Customize", this.latest.version, this.latest.latest ? this.badge(`${this.latest.latest} available`, t.working) : null)))
-      .children(machines.map(m => column(`updates-${m.name}`, m.name, m.version, older(m.version, updates.core.version) ? this.badge("older", t.working) : null)))
+      .children(machines.map(m => column(`updates-${m.name}`, m.name, m.version, behind.includes(m) ? this.badge("older", t.working) : null)))
       .child(div().flex_1())
       .child(div().text_size(11).text_color(t.dim).child(mode ? `${checked} · ${mode}` : checked))
       // Check also asks GitHub about herdr-customize, so it stays where the app can't check.
@@ -263,7 +263,7 @@ export default function create(app) {
         el.child(this.button("update-core", "Update core", () => herdr.run("app.update_core"))))
       .when(Boolean(updates.app.ready && has("app.update")), el =>
         el.child(this.button("update-app", "Restart into update", () => herdr.run("app.update"))))
-      .children(machines.filter(m => older(m.version, updates.core.version)).map(m =>
+      .children(behind.filter(m => !m.network).map(m =>
         this.button(`update-${m.name}`, `Update ${m.name}`, (_e, cx) =>
           this.task(cx, `Updating ${m.name}'s core`, wsl() ? () => this.guestUpdate(m.name) : ["core-update-machine", "--machine", m.name], (data, cx) => {
             this.machine = m.name;
@@ -276,6 +276,8 @@ export default function create(app) {
     return v_flex().gap(6).px(12).py(10).rounded(8).bg(t.surface).flex_none().child(row)
       .when(Boolean(updates.app.error), el => el.child(div().text_size(11.5).text_color(t.blocked).child(updates.app.error)))
       .when(Boolean(updates.core.error), el => el.child(div().text_size(11.5).text_color(t.blocked).child(updates.core.error)))
+      .when(herd.length > 0, el => el.child(div().text_size(11.5).text_color(t.muted)
+        .child(`To update ${herd.join(", ")}, run hc update in a terminal there: Herdr can't update the core of a machine in your herd from here.`)))
       .when(Boolean(news), el => el.child(h_flex().gap(8).items_center()
         .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.muted).child(command
           ? `herdr-customize ${news} is out. To update, close Customize and run this in ${platform() === "windows" ? "PowerShell" : "a terminal"}: ${command}`
