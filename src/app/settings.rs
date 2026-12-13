@@ -121,6 +121,15 @@ const SETTINGS: &[Setting] = &[
         default: "Windows",
         kind: Kind::Distro,
     },
+    Setting {
+        key: "updates",
+        title: "Updates",
+        group: "Behavior",
+        about: "auto downloads app updates and installs them on quit or restart, notify offers Download, off checks only when asked. A HERDR_APP_NO_UPDATE in the app's environment turns updates off whatever this says.",
+        hint: "auto, notify or off",
+        default: "auto",
+        kind: Kind::Choice(&["auto", "notify", "off"]),
+    },
     Setting { key: "telemetry", title: "Telemetry", group: "Behavior", about: "Allow telemetry.", hint: "On or off", default: "true", kind: Kind::Toggle },
     Setting { key: "sounds.enabled", title: "Sounds", group: "Behavior", about: "Play agent notification sounds.", hint: "On or off", default: "true", kind: Kind::Toggle },
 ];
@@ -337,7 +346,9 @@ mod tests {
         std::fs::write(&path, r#"{"other":{"x":1},"sounds":{"done":"bell","enabled":true}}"#).unwrap();
         set("sounds.enabled", Some("false")).unwrap();
         set("worktrees.directory", Some("~/work")).unwrap();
+        set("updates", Some("notify")).unwrap();
         let doc = read(&path).unwrap();
+        assert_eq!(doc["updates"], "notify");
         assert_eq!(doc["other"]["x"], 1);
         assert_eq!(doc["sounds"]["done"], "bell");
         assert_eq!(doc["sounds"]["enabled"], false);
@@ -360,6 +371,7 @@ mod tests {
         assert!(set("zoom", Some("3.1")).is_err());
         assert!(set("font_weight", Some("100.5")).is_err());
         assert!(set("appearance", Some("system")).is_err());
+        assert!(set("updates", Some("weekly")).is_err());
         assert!(set("worktrees.directory", Some("relative")).is_err());
         std::fs::remove_file(&path).unwrap();
     }
