@@ -4,6 +4,19 @@ release-please writes this file from the Conventional Commits on `main`;
 do not edit it by hand. Versions follow semver and match the `version` field
 in `Cargo.toml` and `herdr-plugin.toml`.
 
+## [1.4.0](https://github.com/wapenshaw/herdr-customize/compare/v1.3.0...v1.4.0) (2026-12-13)
+
+
+### Features
+
+* **app:** download app updates from the updates card ([c002987](https://github.com/wapenshaw/herdr-customize/commit/c002987bab73af5a3805feff7e3c45634d417127))
+* **app:** set how the app updates on the app page ([66c00d7](https://github.com/wapenshaw/herdr-customize/commit/66c00d716bd786b7aa73e49fb2149f3c0ec66861))
+
+
+### Bug Fixes
+
+* **app:** leave temporary and herd machines out of core updates ([d8d7545](https://github.com/wapenshaw/herdr-customize/commit/d8d75456e989e9675452ed9aaa5cf7f10f29d39c))
+
 ## [1.3.0](https://github.com/wapenshaw/herdr-customize/compare/v1.2.1...v1.3.0) (2026-12-03)
 
 
