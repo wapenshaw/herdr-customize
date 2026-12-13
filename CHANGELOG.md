@@ -4,6 +4,13 @@ release-please writes this file from the Conventional Commits on `main`;
 do not edit it by hand. Versions follow semver and match the `version` field
 in `Cargo.toml` and `herdr-plugin.toml`.
 
+## [1.5.0](https://github.com/wapenshaw/herdr-customize/compare/v1.4.0...v1.5.0) (2026-12-13)
+
+
+### Features
+
+* **app:** choose and play the alert sounds on the app page ([8eb533f](https://github.com/wapenshaw/herdr-customize/commit/8eb533f9d22901a3c80a23cf13fb8a57c0bdfdb0))
+
 ## [1.4.0](https://github.com/wapenshaw/herdr-customize/compare/v1.3.0...v1.4.0) (2026-12-13)
 
 
