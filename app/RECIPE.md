@@ -71,7 +71,8 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
   **Update** with a machine's name, as they apply.
 - **App**: the app's `settings.json` by group (Look, Terminal, Input and
   clipboard, Behavior); each setting with its value or default, an input or
-  chips, **Save** and **Use the default**.
+  chips, **Save** and **Use the default**; the two sounds add **Choose…**
+  and **Play**.
 - **Popups**: what a popup is, an add form (name, command, size, shortcut,
   keep running or end on close) with examples to start from, and the popups
   made here with **Try** and **Remove**.
@@ -111,7 +112,7 @@ An overlay of 86% of the window each way, in the theme's `popover` color.
 - `herdr`: `exec`, `home`, `appHome`, `theme`, `themes`, `settings`, `keys`,
   `commands`, `run`, `props`, `closeOverlay`, `window`, `updates`,
   `machines`, `knownAgents`, `shared`, `readTextFile`, `writeTextFile`,
-  `pickFiles`, `checking`.
+  `pickFiles`, `playSound`, `checking`.
 - Commands: `app.theme`, `app.settings`, `app.restart`, `mod.open`,
   `space.new`, `layout.switch`, `layout.clone`, `app.check_updates`,
   `app.download_update`, `app.update_core`, `app.update`.

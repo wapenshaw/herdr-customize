@@ -213,9 +213,19 @@ also brings a core no package manager owns up to date, keeping its terminals;
 in the other modes core updates are manual. A `HERDR_APP_NO_UPDATE` in the
 app's environment turns updates off whatever the setting says.
 
-Use **Use the default** to remove a setting. Other settings, including
-custom sound files and keys used by mods, are preserved in their original
-order. An unreadable or invalid settings file is shown and never overwritten.
+**Done sound** and **Needs-you sound** set `sounds.done` and `sounds.blocked`:
+the MP3s the app plays when an agent finishes while you aren't looking, and
+when one needs you, in place of its own. A path is absolute or relative to the
+app's folder, and the page refuses one that doesn't name an existing MP3 file.
+**Choose…** picks the file in the system's file picker, and **Play** plays the
+file typed in, or the saved sound when the field is empty, as the app does. On
+Linux the app needs an MP3 player such as `paplay`, `pw-play`, `ffplay`,
+`mpg123` or `mpv`, and a file none of them can play falls back to Herdr's
+own.
+
+Use **Use the default** to remove a setting. Other settings, including keys
+used by mods, are preserved in their original order. An unreadable or invalid
+settings file is shown and never overwritten.
 Writes are atomic and serialize with other herdr-customize writers; the app
 and other programs do not necessarily share that lock.
 
