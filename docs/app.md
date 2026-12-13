@@ -434,6 +434,13 @@ ready updates, the last successful check and core update errors. It offers
 the commands available in that app to check, update an unmanaged core, or
 restart the app into a downloaded update. Updating the core keeps terminals
 running; a package-managed core is updated through its package manager.
+From app 0.1.21 it also shows an app update that is available but not yet
+downloaded, even one newer than an update already waiting for a restart, with
+**Download** when the update mode leaves that to you, so a restart installs
+the newest one. It shows a download in progress, a failed check or download,
+and the mode when it is notify only or off, or names `HERDR_APP_NO_UPDATE`
+when that turned updates off. **Check** stays where the app can't check,
+since it also checks herdr-customize.
 It also lists each connected machine's core, and offers `hc machine update`
 for one older than this computer's: that copies this computer's `hc` there and
 restarts its core, and its terminals keep running.

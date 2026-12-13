@@ -233,21 +233,32 @@ export default function create(app) {
       .child(div().text_size(10.5).text_color(t.dim).child(name))
       .child(h_flex().gap(6).items_center().child(div().text_size(12.5).child(version ?? "unknown")).when(Boolean(badge), el => el.child(badge)));
     const ready = version => version ? this.badge(`${version} ready`, t.done) : null;
+    // From app 0.1.21 only the auto mode downloads by itself; notify and off wait for Download.
+    // available is only ever newer than ready, so both show and a newer one can replace it.
+    const { available, downloading } = updates.app;
+    const appBadges = [ready(updates.app.ready), downloading ? this.badge("downloading", t.working) : available ? this.badge(`${available} available`, t.working) : null].filter(Boolean);
     // hc machine update copies this computer's hc there, so it only moves an older core forward.
     const machines = (this.core?.machines ?? []).filter(m => m.state === "connected");
-    const checked = updates.checked == null ? "Never checked" : `Checked ${new Date(updates.checked * 1000).toLocaleString()}`;
+    const behind = machines.filter(m => older(m.version, updates.core.version));
+    // A herd machine refuses hc machine update: only its own hc updates it.
+    const herd = behind.filter(m => m.network).map(m => m.name);
+    const checked = updates.check_failed ? "Last check failed" : updates.checked == null ? "Never checked" : `Checked ${new Date(updates.checked * 1000).toLocaleString()}`;
+    const mode = updates.off_because ? `Updates off by ${updates.off_because}` : { notify: "Notify only", off: "Updates off" }[updates.mode];
     const row = h_flex().gap(20).items_center().flex_wrap()
       .child(div().text_size(13).font_semibold().child("Updates"))
-      .child(column("updates-app", "App", updates.app.version, ready(updates.app.ready)))
+      .child(column("updates-app", "App", updates.app.version, appBadges.length ? h_flex().gap(6).children(appBadges) : null))
       .child(column("updates-core", updates.core.managed ? `Core · ${updates.core.managed}` : "Core", updates.core.version, ready(updates.core.ready)))
       .when(Boolean(this.latest), el => el.child(column("updates-customize", "Customize", this.latest.version, this.latest.latest ? this.badge(`${this.latest.latest} available`, t.working) : null)))
       .children(machines.map(m => column(`updates-${m.name}`, m.name, m.version, older(m.version, updates.core.version) ? this.badge("older", t.working) : null)))
       .child(div().flex_1())
-      .child(div().text_size(11).text_color(t.dim).child(checked))
-      .when(has("app.check_updates"), el => el.child(this.button("check-updates", "Check", (_e, cx) => {
-        herdr.run("app.check_updates");
+      .child(div().text_size(11).text_color(t.dim).child(mode ? `${checked} · ${mode}` : checked))
+      // Check also asks GitHub about herdr-customize, so it stays where the app can't check.
+      .child(this.button("check-updates", "Check", (_e, cx) => {
+        if (updates.checks !== false && has("app.check_updates")) herdr.run("app.check_updates");
         this.load(cx, ["latest", "--refresh"], data => { app.latest = data; });
-      })))
+      }))
+      .when(Boolean(available && !downloading && has("app.download_update")), el =>
+        el.child(this.button("download-app", `Download ${available}`, () => herdr.run("app.download_update"))))
       .when(Boolean(updates.core.ready && !updates.core.managed && has("app.update_core")), el =>
         el.child(this.button("update-core", "Update core", () => herdr.run("app.update_core"))))
       .when(Boolean(updates.app.ready && has("app.update")), el =>
@@ -263,6 +274,7 @@ export default function create(app) {
     const news = this.latest?.latest;
     const command = this.latest?.command;
     return v_flex().gap(6).px(12).py(10).rounded(8).bg(t.surface).flex_none().child(row)
+      .when(Boolean(updates.app.error), el => el.child(div().text_size(11.5).text_color(t.blocked).child(updates.app.error)))
       .when(Boolean(updates.core.error), el => el.child(div().text_size(11.5).text_color(t.blocked).child(updates.core.error)))
       .when(Boolean(news), el => el.child(h_flex().gap(8).items_center()
         .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.muted).child(command
