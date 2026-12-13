@@ -38,9 +38,9 @@ never drop it.
 
 Check platform-sensitive changes for every target:
 `cargo clippy --target x86_64-pc-windows-msvc` and
-`--target x86_64-unknown-linux-gnu` type-check from macOS (`ring` needs the
-target's C headers, so check a copy with ureq's `rustls` feature off if they
-are missing).
+`--target x86_64-unknown-linux-gnu` type-check from macOS (`aws-lc-sys`, under
+ureq's `rustls` feature, needs the target's C headers, so check a copy with
+that feature off if they are missing).
 
 ## Language rule (mandatory)
 

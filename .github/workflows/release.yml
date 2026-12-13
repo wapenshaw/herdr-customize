@@ -77,7 +77,7 @@ jobs:
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
         env:
-          # ring compiles C; musl targets need the musl wrapper, not glibc's gcc.
+          # aws-lc-sys compiles C; musl targets need the musl wrapper, not glibc's gcc.
           CC_x86_64_unknown_linux_musl: musl-gcc
           CC_aarch64_unknown_linux_musl: musl-gcc
       - name: Stage
